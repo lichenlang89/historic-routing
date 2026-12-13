@@ -136,9 +136,10 @@ Hello/Poll 最小间隔独立验证、协商，不要求 Poll 大于等于 Hello
 
 - core gateway 行为：第三方路由的中继、EGP 邻居之间的路由再分发、距离/度量比较
 - Error reason 5（no response）：本实现不主动生成，靠 Poll 超时与遗漏老化处理
-- 与系统 FRR 服务（`frrinit`/systemd/`watchfrr`）的集成：`daemons` 文件里有条目，
-  本项目提供独立的 historic-routing systemd unit，不接管系统 frr.service
-- SELinux `frr_t` 域下运行
+- 与系统 FRR 服务（`frrinit`/`watchfrr`）的集成：`daemons` 文件里有条目，
+  本项目提供独立的 historic-routing systemd unit，不接管系统 frr.service。
+  （独立 unit 本身已实装验证，见下「验证状态」；SELinux `frr_t` 域运行已由
+  可选 profile 包实现并在 RHEL Enforcing 下实测，不再属于未实现。）
 
 ## 5. 验证状态
 
@@ -155,8 +156,8 @@ Issue #16 的实测结果见 [GateD 互通补验](https://github.com/lichenlang8
 | 内核路由、Stub 间 UDP 双向通信 | 通过 | 同上（检查 05/06） |
 | 撤宣告/重宣告、egpd 异常退出、egpd 重启、zebra 重启、删邻居 | 通过 | 同上（检查 07–12） |
 | 完整 `make check` | 14 项失败，逐条证据为"被 `--disable` 的模块缺少可执行文件" | `docs/known-failures.md` |
-| 跨发行版 / 全新机器 | **未验证** | 只有一台 RHEL 10.1 机器可用；不声称跨发行版兼容 |
-| 系统服务 / SELinux 域 | **未验证** | 见上节"未实现" |
+| 跨发行版 / 全新机器 | 已验证（main 候选源码） | RHEL 10.1 x86_64 与 Debian 13.7 amd64 独立 KVM 实装复验，见 [x86 安装包验收](evidence/package-x86-20261111/README.md)；RHEL 依赖来自 CentOS Stream 10 + EPEL 源，跨发布版本升级未复验 |
+| 系统服务 / SELinux 域 | 已验证 | 安装 unit 起停/reload/升级回退/卸载实测；可选 SELinux profile 下两个 daemon 运行于 `frr_t`（Enforcing），证据同上 |
 
 ### RFC Update 回归入口
 

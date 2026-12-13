@@ -146,9 +146,13 @@ semantic failures, and recovery.
   Error reasons 1–4 are generated; received Error packets are advisory only.
 * Other daemons can use the `redistribute egp` name mapping. egpd itself does
   not import other protocols from the local RIB; announcements remain explicit.
-* No interoperability certification with historical implementations, prolonged
-  loss/reordering/concurrency stress or SELinux frr_t execution validation.
-  See the [current handoff](https://github.com/lichenlang89/historic-routing/blob/50c81b1b7600e88a070ce86456325940fdbf5930/docs/plan/issue-14-handoff.md) for executed
+* Interoperability with GateD 3.6, prolonged loss/reordering and
+  multi-neighbor stress, and SELinux `frr_t` execution have been validated on
+  `main` (unreleased); see the acceptance section below and
+  [docs/VALIDATION.md](../../docs/VALIDATION.md). Boundaries: the
+  multi-neighbor peers were raw-packet peers, not 16 real egpd/GateD
+  instances, and stale-Update rejection was verified after the receive
+  window closed. See the [current handoff](https://github.com/lichenlang89/historic-routing/blob/50c81b1b7600e88a070ce86456325940fdbf5930/docs/plan/issue-14-handoff.md) for executed
   tests, packaging/service boundaries and known upstream test failures.
 
 Maintenance sources live in `protocols/egp/src/`; generated FRR build copies are not the maintenance source.

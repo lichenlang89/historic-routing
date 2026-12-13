@@ -79,7 +79,7 @@ S8 要求"不要未经验证就声明 `Conflicts: frr`"。实测结论：
 | 运行用户 | root（configure 用 `--enable-user=root`；本包不创建 `frr` 用户，避免与系统 FRR 争用 `/etc/frr` 属主） |
 | 权限 | 二进制 0755、配置 0644（`%config(noreplace)`）、`/opt/.../run` 0755 root:root |
 | 网络能力 | zebra 需要 CAP_NET_ADMIN/CAP_NET_RAW（root 直接具备）；未使用 `AmbientCapabilities`，因为还要 `CAP_SYS_ADMIN`（见 `docs/LAB_SAFETY.md` 的 A/B 证据） |
-| SELinux | RHEL 10.2/aarch64 已验证默认启动实际为 unconfined_service_t；frr_t 实验需[可选策略与标签](../selinux/README.md)，尚未自动集成到 RPM |
+| SELinux | 默认启动为 unconfined_service_t；可选 noarch 子包 `historic-routing-selinux` 已集成策略/标签/drop-in，安装后 Enforcing 下两个 daemon 运行于 `frr_t`（aarch64 与 x86_64 实测），见[可选 SELinux 子包](#可选-selinux-子包)与[profile 说明](../selinux/README.md) |
 
 ## 6. 构建
 
@@ -155,7 +155,7 @@ cd lab/egp && LAB_PREFIX=/opt/historic-routing/27f287be9 ./lab.sh up && ./lab.sh
 
 ## 9. 已知限制
 
-1. S8 历史验证为 RHEL 10.1 x86_64；新增 RHEL 10.2 aarch64 的安装 unit reload、升级/回退及 SELinux 证据见[本轮报告](https://github.com/lichenlang89/historic-routing/blob/50c81b1b7600e88a070ce86456325940fdbf5930/docs/evidence/package-service-20261031/README.md)。不能把 aarch64 结果当作新版 x86_64 验收。
+1. S8 历史验证为 RHEL 10.1 x86_64；RHEL 10.2 aarch64 的安装 unit reload、升级/回退及 SELinux 证据见[该轮报告](https://github.com/lichenlang89/historic-routing/blob/50c81b1b7600e88a070ce86456325940fdbf5930/docs/evidence/package-service-20261031/README.md)；新版 x86_64 的实装复验（候选源码 `50c81b1`、含 SELinux profile 全生命周期）见 [x86 安装包实机验收](../../docs/evidence/package-x86-20261111/README.md)。边界：依赖来自 CentOS Stream 10 + EPEL 源；升级/回退为同源码双修订，跨发布版本未复验。
 2. ~~`%build` 需要访问 GitHub 取固定 FRR 提交~~ → 已支持离线输入：`--frr-repo` /
    `HR_FRR_REPO` 指向本地镜像，发布源码包里带的 `vendor/frr-<short>.git.tar.xz`
    由 `scripts/release-source.sh` 生成并校验（sha256 + commit + tree）。
