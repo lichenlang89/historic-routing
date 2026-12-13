@@ -98,7 +98,7 @@ ldconfig 缓存），而是在打包时用 `patchelf --set-rpath '$ORIGIN/../lib
 | `historic-routing-egpd.service`（或 `egpd.service`） | 协议包 | `Requires=zebra.service`、`After=zebra.service` |
 | `/etc/.../daemons` | runtime 提供骨架，协议包用 `%config(noreplace)` 追加 `egpd=yes` | 追加而不是覆盖，否则多协议装在一起会互相清掉 |
 | `/etc/.../frr.conf` | 用户维护，`%config(noreplace)` | 协议包**不**写配置，只在文档里给示例 |
-| SELinux/AppArmor | runtime | 协议包不带策略；已有[手动 frr_t 实验配置](../packaging/selinux/README.md)，尚未集成安装包 |
+| SELinux/AppArmor | runtime（可选子包） | 协议包不带策略；可选 noarch `historic-routing-selinux` 子包已集成模块/标签/drop-in 的安装、升级与卸载，见[profile 说明](../packaging/selinux/README.md) 与 §「SELinux RPM 集成」；AppArmor 未做 |
 | systemd 的 `watchfrr` | runtime（可选） | 本项目目前不依赖它，daemon 崩溃恢复靠自己（见 FIDELITY 的"未实现"） |
 
 ## 6. 卸载与共存
@@ -133,7 +133,10 @@ rpmbuild / dpkg-buildpackage：改 --prefix 为 /opt/historic-routing/<commit>
    包括 `vtysh -c 'show daemons'` 同时看到 zebra/egpd。
 3. ~~**多协议 `daemons` 文件的合并**~~ → 目前只用 systemd unit（不读 `daemons` 文件），
    多协议合并问题暂时不存在；等真的要在一个包里装多个协议时再处理。
-4. **SELinux 策略**：RHEL 10.2/aarch64 的 frr_t 手动配置已实测；默认包不是自动受限部署，发行版覆盖和策略安装/卸载集成仍是正式发布门禁。
+4. ~~**SELinux 策略**~~ → 已解决：可选 `historic-routing-selinux` 子包集成策略
+   安装/升级/卸载，RHEL Enforcing 下两个 daemon 运行于 `frr_t` 已实测
+   （aarch64 与 x86_64，见文末两节）。默认 core 两包仍不是自动受限部署，
+   需显式安装该子包；其它发行版的 SELinux 覆盖未声称。
 5. 包签名与仓库托管：未规划（不属于 S7）。
 
 ## 9. DEB 实现状态（S8-B，已在 Debian 13 实测）
@@ -255,7 +258,9 @@ tar xJf historic-routing-<short>-src.tar.xz && cd historic-routing-<short>
 实际安装 unit 的 reload、匹配包升级/回退、配置保留及 SELinux 范围见
 [验收证据](https://github.com/lichenlang89/historic-routing/blob/50c81b1b7600e88a070ce86456325940fdbf5930/docs/evidence/package-service-20261031/README.md)；复测见
 [packaging/TESTING.md](../packaging/TESTING.md)。本轮为 RHEL aarch64 与 Debian arm64
-容器用户态，不扩大为 x86 或完整 Debian 宿主验收，保持实验性/预发布。
+容器用户态；x86_64/amd64 与完整 Debian 宿主的后续复验见
+[x86 安装包实机验收](evidence/package-x86-20261111/README.md)
+（RHEL 10.1 x86_64、Debian 13.7 amd64 独立 KVM）。保持实验性/预发布。
 
 
 ## SELinux RPM 集成与运行目录修正

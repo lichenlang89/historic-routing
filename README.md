@@ -6,10 +6,15 @@
 `egpd` 负责协议通信，通过 Zebra 将学到的路由写入内核，并由 `vtysh` 提供配置和查询。
 适合协议学习、抓包分析和隔离网络实验。
 
-当前版本：[v0.1.1（预发布版）](https://github.com/lichenlang89/historic-routing/releases/tag/v0.1.1)，
+当前发布版：[v0.1.1（预发布版）](https://github.com/lichenlang89/historic-routing/releases/tag/v0.1.1)，
 提供 RPM、DEB 和包含 FRR 离线镜像的源码包。
 
-## 他支持什么
+> **发布版与 main 的区别**：`main` 分支包含 v0.1.1 之后尚未发布的改动
+> （EGP reload 修复、多网关 Update、`show ip egp neighbors detail`、Error 报文、
+> 可选 SELinux profile 包等，见 [CHANGELOG 的 Unreleased](CHANGELOG.md#unreleased)）。
+> 下文标注「main 未发布」的内容在 v0.1.1 安装包中不可用；从源码构建 `main` 才能使用。
+
+## 它支持什么
 
 | 协议 | 规范 | 状态 |
 | --- | --- | --- |
@@ -22,7 +27,7 @@ EGP 使用 IPv4 协议号 **8**，路由在 `show ip route` 中显示为 **G**�
 认证或 RFC 904 的 core gateway 功能。接收公共有类网络上的内部/外部多网关 Update，逐网关维护候选，
 不跨 AS 比较距离，也不转告学到的路由。具体行为见 [RFC 实现范围](docs/FIDELITY.md)。
 
-## 安装
+## 安装（发布版 v0.1.1）
 
 从 [v0.1.1 发布页](https://github.com/lichenlang89/historic-routing/releases/tag/v0.1.1)
 下载对应平台的 `historic-routing-runtime` 和 `historic-routing-egp`，两个包需要一起安装。
@@ -49,7 +54,9 @@ sudo systemctl start historic-routing-zebra.service historic-routing-egpd.servic
 sudo /opt/historic-routing/27f287be9/bin/vtysh
 ```
 
-配置文件修改后，`systemctl reload historic-routing-egpd.service` 使用同树脚本重载
+以下 reload 行为与 `show ip egp neighbors detail` 是 **main 未发布**的改动，
+v0.1.1 安装包不包含；从源码构建 `main` 时适用。配置文件修改后，
+`systemctl reload historic-routing-egpd.service` 使用同树脚本重载
 `egpd.conf`；network 增删保持进程和邻接，全局 AS/timers 变更会重建邻接。
 语法错误返回失败且保留运行配置；语义错误可能部分应用，需修正或重载备份配置。
 服务模板修复与本轮验证范围见 [Issue #14 交接](https://github.com/lichenlang89/historic-routing/blob/50c81b1b7600e88a070ce86456325940fdbf5930/docs/plan/issue-14-handoff.md)。
@@ -135,14 +142,27 @@ export LAB_PREFIX=/opt/historic-routing/27f287be9
 
 ## 验证情况与已知限制
 
-- **RPM**：已在 RHEL 10.1 x86_64 验证安装、systemd 起停、升级、降级和卸载，
-  并通过双路由器实验的 13 项检查。
-- **DEB**：已在 Debian 13 amd64 用户态容器验证安装和运行流程，
-  并通过同样的 13 项实验检查。该验证使用 RHEL 宿主内核，独立 Debian 主机仍需验证。
+- **RPM / DEB（main 候选源码）**：候选源码 `50c81b1` 已在 RHEL 10.1 x86_64 与
+  Debian 13.7 amd64 独立 KVM 来宾（Debian 内核、systemd 为 PID 1）实装复验：
+  正常 dnf/apt 依赖解析安装、默认不自动启动、显式起停、不匹配包组合被拒绝、
+  安装 unit 的 `systemctl reload` 全场景、成套升级/回退/卸载与配置保留、
+  双向邻接与内核路由恢复；RHEL Enforcing 下可选 SELinux profile 使两个 daemon
+  运行于 `frr_t`。证据见
+  [x86 安装包实机验收](docs/evidence/package-x86-20261111/README.md)。
+  边界：RHEL 依赖来自 CentOS Stream 10 + EPEL 软件源，非 RHEL 订阅源；
+  升级/回退验证的是同一源码的两个开发包修订，跨发布版本升级尚未复验。
+- **RPM / DEB（v0.1.1）**：发布版已在 RHEL 10.1 x86_64 与 Debian 13 amd64
+  用户态容器验证安装、systemd 起停、升级、降级和卸载，并通过双路由器实验的
+  13 项检查。
 - **测试**：EGP 报文单元测试通过。完整 FRR `make check` 的记录为
   14 failed / 514 passed / 5 skipped；失败证据指向已禁用的 `isisd`、`pimd`
   缺少可执行文件，尚未通过启用它们的对照构建确认。见 [失败记录](docs/known-failures.md)。
-- **互通范围**：尚未与历史 EGP 实现做互通认证；当前版本用于实验，不建议部署到生产网络。
+- **互通范围**：已与历史实现 GateD 3.6 做双向互通验收（active/passive、AS 互换、
+  timers 协商、双向内核装表与端点转发、显式撤路、遗漏老化、Cease 与重建），
+  并完成固定种子 1%/5%/10% 丢包（各 20 分钟）、延迟/乱序与 1→16 邻居扩容验收；
+  证据索引见 [验收记录](docs/VALIDATION.md)。边界：多邻居对端为独立原始报文
+  peer，不是 16 台真实 egpd/GateD；陈旧 Update 只验证了接收窗口关闭后的拒收。
+  当前版本用于实验，不建议部署到生产网络。
 
 ## 文档与源码
 

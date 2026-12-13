@@ -1,6 +1,13 @@
 # Changelog
 
+本项目遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/) 的写法，
+版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
+
+> 0.x 阶段：任何一次发布都可能改变 CLI 与实验参数，破坏性变更会在本文件里显式标注。
+
 ## [Unreleased]
+
+v0.1.1（2026-10-25）之后 `main` 的变更，尚未发布。
 
 ### Fixed (Issue #14)
 
@@ -31,6 +38,30 @@
   Refuse 只接收不生成（RFC 904 没有定时器上限，加了会拒绝仍然合法的配置）。
 - `lab.sh reload`：frr-reload 重载 egpd 配置的回归（不重启、不抖邻居、可幂等）。
 
+### Added（协议与工具）
+
+- EGP 协议补全（PR #2、#3、#5、#6、#7、#11）：Update 按实际 distance 分组编码、
+  distance 255 只撤销相应网络；可达性指示记账；Acquisition/Cease 控制状态；
+  连续遗漏老化撤路；主动（unsolicited）Update 受 Poll 窗口额度约束；
+  重复 Poll 共享预算、独立 timers 协商。
+- Wireshark EGP Lua 解析器纳入仓库（PR #9）：按 RFC 904 区分 Acquisition 状态语义、
+  解析 Error 的 12 字节引用、标记 unsolicited 与不可达距离；新增真实 TShark
+  离线报文回归和独立 CI，检查校验和及截断边界。
+- CI：amd64/arm64 原生构建与 EGP 测试、checkstyle 与 RPM 打包 workflow（PR #4 等）。
+- 可选 SELinux profile 子包 `historic-routing-selinux`（PR #17、#18）：模块/定向
+  标签/vendor drop-in 随包安装、升级/回退与卸载；共享运行目录改由 Zebra 独有，
+  egpd 停启不再丢失活跃 ZAPI socket。
+- AI 协作指南 `AGENTS.md` / `CLAUDE.md`（PR #12）。
+
+### 验证（证据归档，见 docs/VALIDATION.md）
+
+- GateD 3.6 双向互通、固定种子丢包/延迟/乱序、1→16 邻居扩容验收（PR #19、#21、#23）。
+  边界：多邻居对端为原始报文 peer；陈旧 Update 只验证接收窗口关闭后的拒收。
+- RHEL 10.1 x86_64 与 Debian 13.7 amd64 独立 KVM 安装包实装复验（PR #24）：
+  reload、升级/回退/卸载、SELinux `frr_t` 全生命周期。边界：RHEL 依赖来自
+  CentOS Stream 10 + EPEL 源；升级为同源码双修订，跨发布版本未复验。
+- 历史验收证据归档整理，索引固定到提交 `50c81b1`（PR #25）。
+
 ## [0.1.1] - 2026-10-25
 
 首个带安装包的发布版（实验性，非生产用途）。
@@ -53,24 +84,7 @@
 - `make check` 14 项已知失败（isisd/pimd，编译期已 `--disable`）。
 - DEB 仅在 Debian 13 用户态容器验证（宿主机内核为 RHEL 10.1）；未在独立 Debian 机器验证。
 
-本项目遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/) 的写法，
-版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
-
-> 0.x 阶段：任何一次发布都可能改变 CLI 与实验参数，破坏性变更会在本文件里显式标注。
-
-## [Unreleased]
-
-### Wireshark
-
-- 纳入 EGP Lua 解析器及安装、压缩包分发说明；按 RFC 904 区分 Acquisition
-  状态语义、解析 Error 的 12 字节引用、标记 unsolicited 与不可达距离。
-- 新增真实 TShark 离线报文回归和独立 CI，检查校验和及截断边界。
-
-### Fixed
-
-- EGP Update 按实际 distance 分组编码；distance 255 只撤销相应网络，不再拒绝整份
-  Update。保留其它可达网络及 distance 0 的处理；本地宣告仍使用 distance 1。
-- 新增距离分组金样本、255 路由边界测试和 `lab.sh test-updates` 原始报文回归。
+### 开发过程（S7–S8，v0.1.1 发布前的开发史）
 
 ### Added
 
@@ -126,7 +140,7 @@
 - 实验脚本的参数校验缺口：空的 `LAB_NET` 曾可通过 `assert_our_network`，
   非绝对路径的 `LAB_PREFIX` 也没有拦截。
 
-## [0.1.0] — 待发布
+## [0.1.0] — 未发布（无 tag）
 
 首个可验证的实验版本：**Experimental EGP (RFC 904)**。
 
@@ -155,3 +169,6 @@
 - 只在 RHEL 10.1（x86_64）+ podman 5.6 上验证；未验证其他发行版、SELinux 域、
   系统服务（`frrinit`/systemd）启动方式。
 - 实验容器需要 `SYS_ADMIN`（zebra 编译期能力集要求），见 `docs/LAB_SAFETY.md`。
+
+> 注：0.1.0 从未打 tag 或发布；仓库首个带 tag 的版本是 v0.1.1。
+> 上文保留当时的范围与已知问题记录。
