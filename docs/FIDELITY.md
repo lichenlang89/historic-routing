@@ -19,7 +19,7 @@ EGP 在 IETF 的状态是 **Historic**；这里的实现是实验性的 **stub g
 | Poll | 2 | 是 | 是 | 双方在 Up 时按 `poll` 间隔询问；收到 Poll 用 Update 回答 |
 | Acquisition | 3 | 是（code 0/1/3/4） | 是 | 邻居获取：Request/Confirm/Cease/Cease-ack；**code 2 = Refuse 能解码并处理，但本实现不主动发送**（原因见 §4） |
 | Reachability | 5 | 是（code 0/1） | 是 | 本实现用作邻居存活探询（code 0）与确认（code 1） |
-| Error | 8 | 是（reason 1–4） | 是 | 长度/头部错误（1）、数据域错误（2）、Poll 指到未知网络（3）、Hello 间隔过小（4）；reason 5 不生成；收到 Error 只计数、不改状态、不回复 |
+| Error | 8 | 是（reason 1–4） | 是 | 长度/头部错误（1）、数据域错误（2）、Poll 指到未知网络（3）、Hello 间隔过小（4）；reason 5 不生成；Error 生成限速（突发 8、之后 1/s）；Poll 超频按 RFC 904 §4.1.1 直接丢弃、不回 Error；收到 Error 只计数、不改状态、不回复 |
 
 ### 报文级简化
 
@@ -79,11 +79,43 @@ CLI 里可见的五个状态（`show ip egp neighbors`）：
   相同内容已由普通 Poll 响应发送后，不额外补发主动更新。
 - 发送端记录最后一个有效命令的序列号 R，主动更新使用 R；两个不同 Poll 之间
   最多发送一次额外 Update。重复相同序列号 Poll 的第二次回复也消费此预算，
-  与主动 Update 共用；预算已用时忽略后续重复 Poll，新 Poll 才重置预算。
+  与主动 Update 共用；预算已用时忽略后续重复 Poll，被限速接受的新 Poll 才重置预算。
 - 接收端检查当前发送序列号 S、共享网络、报文格式、网关与容量；每个发出的 Poll
   区间最多接收一次主动更新。主动更新不消费仍未收到的普通 Poll 响应。
 - Hello 复用当前 S，发送新 Poll 时递增 S（包括 16 位回绕），与 RFC 建议一致。
 - Down 状态不处理主动 Update（RFC 允许此项可选）；无认证的限制仍在。
+
+### 限速（RFC 904 §3.2 P2 / §4.1.1 / A.5 reason 4）
+
+EGP 无认证，命令只靠源地址识别邻居，因此对每个邻居的输入做速率限制，
+状态不随 `reset()` 清零（重获取不能刷新额度），抑制计数见
+`show ip egp neighbors detail` / `json` 的 `*Suppressed` 字段：
+
+- **Poll**：新序列号 Poll 用令牌桶接受——突发 4 个，之后每
+  `max(1, poll/2)` 秒补充一个（`poll` 为协商间隔；默认 120s 时持续
+  接受率约每 60s 一个，lab 的 1s 间隔下为每秒一个，不误伤正常节奏）。
+  同序列号重复 Poll 是 RFC 904 §4.4 的重传流程，始终放行，其回复仍受
+  主动更新预算约束（最多两次）。超频的新 Poll 按 §4.1.1「T2 小于 S2 时
+  可丢弃 Poll」静默丢弃：不回 Error reason 4（Error 本身也是反射流量），
+  不重置 Update 预算，不计可达性指示；被抑制的序列号不记录，稍后重试
+  仍可被接受。16 字节 Poll 换大 Update 的放大因此被限制在突发额度内。
+- **Error 生成**：每邻居令牌桶，突发 8 个、之后 1/s，覆盖 AS 检查前的
+  畸形报文报告与全部 reason 1–4 生成点；发送失败的 warn 日志每邻居
+  每分钟至多一条，抑制数在下一条日志中报告。
+- **Request**：首次 Request 始终按状态表重置；之后的重置型 Request 走
+  令牌桶（突发 2 次、之后每 P3=30s 补充一次），对端重启或重新协商定时器
+  不会被延迟，但 Request/Cease 循环不能更快地抖动状态与路由。邻接已获取
+  （Down/Up）时，同序列号 Request 视为 P3 重传，只重发 Confirm、永不重置；
+  被抑制的 Request 在 Down/Up 同样只重发 Confirm，不重置状态、路由与
+  定时器（A.5 reason 4 的「短时间内多次 Request」），在 Idle/Acquisition
+  则丢弃，靠对端 P3 重传重试。本端 Request 的 Confirm 不受限速。
+- **Cease**：状态表行为不变，收到即拆除；只有 Cease-ack 限速
+  （突发 4、之后每 5s 一个），重复 Cease 不能无限一对一反射。
+- **残余风险**：限速只收窄滥用面，不构成认证。共享网段上伪造邻居源
+  地址仍可发出单个 Cease 拆除邻接、用 Request 以令牌桶速率触发重置、
+  或在合法窗口内注入 Update。部署时应靠网段隔离、入站 ACL 或 TTL 检查
+  等外部手段约束来源；本实现不默认强制 TTL=255，以免打断使用默认 TTL
+  的历史实现。
 
 ## 3. 定时器
 
@@ -115,8 +147,9 @@ Hello/Poll 最小间隔独立验证、协商，不要求 Poll 大于等于 Hello
 - Error（`type 8`，reason 1/2/3/4）：严重程度按 RFC 904 A.5 区分——**长度错误与非法
   Type/Code/Status 归 reason 1**，数据域问题（如零间隔、无法解析的 Update 体）归 reason 2，
   Poll 指到本网关不服务的网络归 reason 3，Hello 间隔小于 `max(1, hello/2)` 秒归 reason 4。
-  Poll **不**做超频判定：RFC 904 §4.4 的"重复 Poll"是合法流程（第二次回复消耗主动更新预算），
-  把它当超频会打断已定义的行为。收到的 Error 只计数，不改状态也不回复（RFC 904 §4.5）。
+  Poll 超频（新序列号）按上文「限速」一节静默丢弃，不生成 reason 4；
+  同序列号重复 Poll 是 §4.4 合法重传，不受限速影响。Error 生成本身限速
+  （突发 8、之后 1/s）。收到的 Error 只计数，不改状态也不回复（RFC 904 §4.5）。
 - Refuse（`Acquisition` code 2）**只接收不生成**：能解码并让邻居回 Idle，但本实现不主动发。
   原因是"资源不足"在 CLI 层就被 16 邻居上限挡住，未配置来源的 Request 又根本收不到；
   剩下的唯一可发场景是给定时器加一个上限，而 RFC 904 没有这个上限，加了会让

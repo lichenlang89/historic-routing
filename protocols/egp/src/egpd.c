@@ -2,6 +2,7 @@
 /* Experimental RFC 904 stub gateway. zebra owns RIB and kernel routes. */
 #include "egp_age.h"
 #include "egp_packet.h"
+#include "egp_rate.h"
 #include "egp_reach.h"
 #include "egp_state.h"
 #include "egp_update.h"
@@ -31,6 +32,11 @@ struct neighbor {
 	time_t next_hello, next_poll, last_update, last_seen, abort_at;
 	struct egp_reach reach;
 	struct egp_update_window updates;
+	/* Rate-limit state survives reset(): re-acquisition must not
+	 * refill the buckets. See egp_rate.h. */
+	struct egp_poll_gate poll_gate;
+	struct egp_request_gate request_gate;
+	struct egp_token_bucket error_bucket, cease_bucket, log_bucket;
 	struct event *read;
 	size_t count;
 	struct egp_route routes[EGP_MAX_ROUTES];
@@ -38,6 +44,8 @@ struct neighbor {
 	/* Observability only: never consulted by the protocol state machine. */
 	uint32_t hellos_tx, hellos_rx, polls_tx, polls_rx, updates_tx, updates_rx;
 	uint32_t errors_tx, errors_rx;
+	uint32_t polls_suppressed, errors_suppressed, requests_suppressed;
+	uint32_t cease_suppressed, send_fail_suppressed;
 	time_t last_hello_rx;
 };
 static struct neighbor peers[MAX_PEERS];
@@ -140,7 +148,14 @@ static bool transmit_message(struct neighbor *n, struct egp_message *m)
 	if (len <= 0)
 		return false;
 	if (sendto(n->fd, buf, len, 0, (struct sockaddr *)&dst, sizeof(dst)) != len) {
-		zlog_warn("EGP send to %pI4: %s", &n->peer, safe_strerror(errno));
+		/* One warning a minute per neighbor; count the rest. */
+		if (egp_token_bucket_allow(&n->log_bucket, now(), 1, 60)) {
+			zlog_warn("EGP send to %pI4: %s (%u suppressed)", &n->peer,
+			          safe_strerror(errno), n->send_fail_suppressed);
+			n->send_fail_suppressed = 0;
+		} else {
+			n->send_fail_suppressed++;
+		}
 		return false;
 	}
 	switch (m->type) {
@@ -186,9 +201,16 @@ static bool transmit(struct neighbor *n, uint8_t type, uint8_t code, uint16_t se
 }
 /* RFC 904 A.5: an Error embeds the first 12 octets of the offending header. */
 static bool send_error(struct neighbor *n, uint16_t reason, const uint8_t *hdr,
-                       size_t hdr_len, uint16_t seq)
+                       size_t hdr_len, uint16_t seq, time_t t)
 {
 	struct egp_message m = {0};
+	/* Burst of eight for genuine diagnostics, then one Error a
+	 * second: a malformed-packet flood must not become a reflected
+	 * Error flood, including before the AS check in receive(). */
+	if (!egp_token_bucket_allow(&n->error_bucket, t, 8, 1)) {
+		n->errors_suppressed++;
+		return false;
+	}
 	m.type = EGP_ERROR;
 	m.status = n->state == UP ? EGP_STATUS_ACTIVE : EGP_STATUS_PASSIVE;
 	m.as = local_as;
@@ -295,13 +317,13 @@ static int malformed_reason(const uint8_t *b, size_t len)
 }
 /* RFC 904 4.5 / A.5: report bad format, but never bad version/checksum and
  * never in response to another Error message. */
-static void report_malformed(struct neighbor *n, const uint8_t *b, size_t len)
+static void report_malformed(struct neighbor *n, const uint8_t *b, size_t len, time_t t)
 {
 	uint16_t seq;
 	if (len < 10 || b[0] != 2 || b[1] == EGP_ERROR || egp_checksum(b, len))
 		return;
 	seq = (uint16_t)((b[8] << 8) | b[9]);
-	send_error(n, malformed_reason(b, len), b, len, seq);
+	send_error(n, malformed_reason(b, len), b, len, seq, t);
 }
 static void receive(struct event *event)
 {
@@ -328,7 +350,7 @@ static void receive(struct event *event)
 	egp = buf + ihl;
 	egplen = (size_t)len - ihl;
 	if (egp_decode(egp, egplen, &m)) {
-		report_malformed(n, egp, egplen);
+		report_malformed(n, egp, egplen, t);
 		return;
 	}
 	if (m.as != n->as)
@@ -340,7 +362,13 @@ static void receive(struct event *event)
 	}
 	if (m.type == EGP_ACQUIRE) {
 		if (m.code == 3) {
-			send_msg(n, EGP_ACQUIRE, 4, m.seq);
+			/* The state table always tears down; only the
+			 * Cease-ack is rate-limited, so repeated Cease
+			 * cannot be reflected one-for-one indefinitely. */
+			if (egp_token_bucket_allow(&n->cease_bucket, t, 4, 5))
+				send_msg(n, EGP_ACQUIRE, 4, m.seq);
+			else
+				n->cease_suppressed++;
 			idle(n);
 			return;
 		}
@@ -360,8 +388,21 @@ static void receive(struct event *event)
 				send_msg(n, EGP_ACQUIRE, 3, n->stop_seq);
 			return;
 		}
+		if (!m.code &&
+		    !egp_request_accept_reset(&n->request_gate, m.seq, t,
+		                              n->state == DOWN || n->state == UP, EGP_P3)) {
+			/* Retransmitted or too-frequent Request (RFC 904
+			 * A.5 reason 4): confirm again if acquired, but do
+			 * not reset state, routes or timers. */
+			n->requests_suppressed++;
+			if (n->state == DOWN || n->state == UP)
+				send_msg(n, EGP_ACQUIRE, 1, m.seq);
+			return;
+		}
 		n->state = DOWN;
 		reset(n);
+		if (!m.code)
+			egp_request_record(&n->request_gate, m.seq);
 		if (m.code == 0)
 			egp_update_command(&n->updates, m.seq, false);
 		n->hello = MAX(hello_interval, m.hello);
@@ -394,7 +435,7 @@ static void receive(struct event *event)
 			 * when the negotiated Hello is one second. */
 			time_t min_gap = (time_t)MAX(1U, (unsigned)n->hello / 2);
 			if (n->last_hello_rx && t - n->last_hello_rx < min_gap) {
-				send_error(n, EGP_ERR_RATE, egp, egplen, m.seq);
+				send_error(n, EGP_ERR_RATE, egp, egplen, m.seq, t);
 				return;
 			}
 			n->last_hello_rx = t;
@@ -411,11 +452,18 @@ static void receive(struct event *event)
 	}
 	if (m.shared.s_addr != n->shared.s_addr) {
 		send_error(n, m.type == EGP_POLL ? EGP_ERR_NOINFO : EGP_ERR_FIELD, egp,
-		           egplen, m.seq);
+		           egplen, m.seq, t);
 		return;
 	}
 	if (m.type == EGP_POLL) {
 		n->polls_rx++;
+		if (!egp_poll_gate_accept(&n->poll_gate, m.seq, t, n->poll)) {
+			/* Excessive Poll rate (RFC 904 P2 / A.5 reason 4):
+			 * discard silently, without resetting the Update
+			 * budget or counting a reachability indication. */
+			n->polls_suppressed++;
+			return;
+		}
 		egp_update_command(&n->updates, m.seq, true);
 		if (!n->active && m.status == 1)
 			indication(n, t);
@@ -436,7 +484,7 @@ static void receive(struct event *event)
 		if (!egp_gateway(n->shared, m.routes[i].gateway) ||
 		    m.routes[i].gateway.s_addr == n->local.s_addr ||
 		    if_address_is_local(&m.routes[i].gateway, AF_INET, VRF_DEFAULT)) {
-			send_error(n, EGP_ERR_FIELD, egp, egplen, m.seq);
+			send_error(n, EGP_ERR_FIELD, egp, egplen, m.seq, t);
 			return;
 		}
 	}
@@ -743,6 +791,10 @@ static void peer_detail_text(struct vty *vty, const struct neighbor *n, time_t t
 	vty_out(vty, "  counters tx/rx: hello %u/%u, poll %u/%u, update %u/%u\n", n->hellos_tx,
 	        n->hellos_rx, n->polls_tx, n->polls_rx, n->updates_tx, n->updates_rx);
 	vty_out(vty, "  errors tx/rx: %u/%u\n", n->errors_tx, n->errors_rx);
+	vty_out(vty,
+	        "  rate-limited: poll %u, error %u, request %u, cease-ack %u, send-fail logs %u\n",
+	        n->polls_suppressed, n->errors_suppressed, n->requests_suppressed,
+	        n->cease_suppressed, n->send_fail_suppressed);
 	vty_out(vty, "  prefixes %zu, last update %llds ago\n", n->count,
 	        (long long)(n->last_update ? t - n->last_update : -1));
 	peer_prefixes_text(vty, n, t);
@@ -782,6 +834,10 @@ static struct json_object *peer_json(const struct neighbor *n, time_t t)
 	json_object_int_add(o, "updateRx", n->updates_rx);
 	json_object_int_add(o, "errorTx", n->errors_tx);
 	json_object_int_add(o, "errorRx", n->errors_rx);
+	json_object_int_add(o, "pollSuppressed", n->polls_suppressed);
+	json_object_int_add(o, "errorSuppressed", n->errors_suppressed);
+	json_object_int_add(o, "requestSuppressed", n->requests_suppressed);
+	json_object_int_add(o, "ceaseSuppressed", n->cease_suppressed);
 	json_object_int_add(o, "lastUpdateAge",
 	                    n->last_update ? (int)(t - n->last_update) : -1);
 	json_object_object_add(o, "prefixes", arr);

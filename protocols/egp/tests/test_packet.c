@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 #include "egp_age.h"
 #include "egp_packet.h"
+#include "egp_rate.h"
 #include "egp_reach.h"
 #include "egp_state.h"
 #include "egp_update.h"
@@ -178,6 +179,65 @@ static void test_error_message(void)
 	seal(b, len);
 	assert(egp_decode(b, len, &d) < 0);
 }
+static void test_rate_limits(void)
+{
+	/* Token bucket: burst, refill, no banking of idle time. */
+	struct egp_token_bucket bucket = {0};
+	for (int i = 0; i < 8; i++)
+		assert(egp_token_bucket_allow(&bucket, 100, 8, 1));
+	assert(!egp_token_bucket_allow(&bucket, 100, 8, 1));
+	assert(egp_token_bucket_allow(&bucket, 101, 8, 1));
+	assert(!egp_token_bucket_allow(&bucket, 101, 8, 1));
+	assert(egp_token_bucket_allow(&bucket, 1000, 8, 1));
+	for (int i = 0; i < 7; i++)
+		assert(egp_token_bucket_allow(&bucket, 1000, 8, 1));
+	assert(!egp_token_bucket_allow(&bucket, 1000, 8, 1));
+	assert(!egp_token_bucket_allow(&bucket, 999, 8, 1));
+
+	/* Poll gate at the default 120s interval: four new sequence
+	 * numbers burst, then one per half interval; duplicates of the
+	 * last accepted Poll always pass (RFC 904 4.4 retransmission). */
+	struct egp_poll_gate poll = {0};
+	for (uint16_t seq = 1; seq <= 4; seq++)
+		assert(egp_poll_gate_accept(&poll, seq, 1000, 120));
+	assert(!egp_poll_gate_accept(&poll, 5, 1000, 120));
+	assert(egp_poll_gate_accept(&poll, 4, 1000, 120));
+	assert(egp_poll_gate_accept(&poll, 4, 1001, 120));
+	assert(!egp_poll_gate_accept(&poll, 5, 1059, 120));
+	assert(egp_poll_gate_accept(&poll, 5, 1060, 120));
+	/* A suppressed sequence number is not recorded as seen. */
+	assert(!egp_poll_gate_accept(&poll, 6, 1060, 120));
+	assert(egp_poll_gate_accept(&poll, 5, 1060, 120));
+
+	/* Lab timers (poll=1): a normal one-second Poll cadence and its
+	 * duplicate are never suppressed; only same-second floods are. */
+	struct egp_poll_gate fast = {0};
+	for (uint16_t seq = 1; seq <= 4; seq++)
+		assert(egp_poll_gate_accept(&fast, seq, 50, 1));
+	assert(!egp_poll_gate_accept(&fast, 5, 50, 1));
+	assert(egp_poll_gate_accept(&fast, 4, 50, 1));
+	assert(egp_poll_gate_accept(&fast, 5, 51, 1));
+	assert(egp_poll_gate_accept(&fast, 6, 52, 1));
+
+	/* Request gate: first Request free, retransmissions confirm
+	 * only, later resets burst twice then refill once per P3. */
+	struct egp_request_gate request = {0};
+	assert(egp_request_accept_reset(&request, 80, 100, false, EGP_P3));
+	egp_request_record(&request, 80);
+	assert(!egp_request_accept_reset(&request, 80, 101, true, EGP_P3));
+	assert(!egp_request_accept_reset(&request, 80, 1000, true, EGP_P3));
+	assert(egp_request_accept_reset(&request, 81, 101, true, EGP_P3));
+	egp_request_record(&request, 81);
+	assert(egp_request_accept_reset(&request, 82, 102, true, EGP_P3));
+	egp_request_record(&request, 82);
+	assert(!egp_request_accept_reset(&request, 83, 103, true, EGP_P3));
+	assert(!egp_request_accept_reset(&request, 83, 130, true, EGP_P3));
+	assert(egp_request_accept_reset(&request, 83, 131, true, EGP_P3));
+	egp_request_record(&request, 83);
+	/* Cease/Request cycling from Idle draws from the same bucket. */
+	assert(!egp_request_accept_reset(&request, 84, 132, false, EGP_P3));
+	assert(egp_request_accept_reset(&request, 84, 161, false, EGP_P3));
+}
 int main(void)
 {
 	/* Hand-written RFC 904 NR: one internal gateway 192.0.2.1,
@@ -192,6 +252,7 @@ int main(void)
 	test_aging();
 	test_gateways();
 	test_error_message();
+	test_rate_limits();
 	struct egp_update_window window = {0};
 	/* First reply is free; a duplicate reply and a triggered Update share credit. */
 	egp_update_command(&window, 7, true);

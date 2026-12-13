@@ -573,6 +573,65 @@ def local_gateways():
         lab.wait('local-gateway recovery', lambda: lab.both_up() and lab.both_routes(), timeout=70)
 
 
+
+def rate_limits():
+    """Poll/Error floods are bounded; a too-frequent Request is only
+    confirmed, not reset (RFC 904 P2 / A.5 reason 4)."""
+    lab.wait('initial rate-limit routes', lambda: lab.both_up() and lab.both_routes())
+
+    def counters():
+        peer = json.loads(lab.vty(lab.R1, 'egpd', 'show ip egp neighbors json'))['peers'][0]
+        return peer
+
+    def collect(peer, pred, seconds=2):
+        found, deadline = [], time.monotonic() + seconds
+        while time.monotonic() < deadline:
+            try:
+                found.append(peer.wait(pred, timeout=max(.01, deadline - time.monotonic())))
+            except TimeoutError:
+                break
+        return found
+
+    shared = bytes(int(x) for x in lab.IP1.split('.'))[:3] + b'\0'
+    try:
+        with Peer(lab.R2, lab.IP2, lab.IP1, lab.AS2) as p:
+            p.command(plan={'hello': True, 'updates': True, 'routes': [[lab.NET2, 9]]})
+            lab.wait('rate-limit adjacency Up', lambda: 'Up' in lab.neighbors(lab.R1))
+            before = counters()
+            p.saved.clear()
+            for seq in range(4000, 4008):
+                p.command(send=[2, 0, 1, seq, (b'\0\0' + shared).hex()])
+            replies = collect(p, lambda e: e.get('recv', [])[:2] == [1, 0]
+                              and 4000 <= e['recv'][3] < 4008)
+            assert 1 <= len(replies) <= 5, replies
+            assert counters()['pollSuppressed'] > before['pollSuppressed']
+            print('PASS excessive new-sequence Polls are discarded', flush=True)
+            # A duplicate of an accepted Poll still earns its second reply.
+            accepted = replies[-1]['recv'][3]
+            p.command(send=[2, 0, 1, accepted, (b'\0\0' + shared).hex()])
+            p.wait(lambda e: e.get('recv', [])[:2] == [1, 0] and e['recv'][3] == accepted)
+            print('PASS duplicate Poll reply is not rate-limited', flush=True)
+
+            before = counters()
+            p.saved.clear()
+            for seq in range(4200, 4212):
+                p.command(send=[3, 0, 0, seq, '001e00'])
+            errors = collect(p, lambda e: e.get('recv', [])[:2] == [8, 0]
+                             and 4200 <= e['recv'][3] < 4212)
+            assert 1 <= len(errors) <= 9, errors
+            assert counters()['errorSuppressed'] > before['errorSuppressed']
+            print('PASS Error generation is rate-limited', flush=True)
+
+            before = counters()
+            for seq in (4100, 4101, 4102, 4103):
+                p.command(send=[3, 0, 1, seq, '00010001'])
+                p.wait(lambda e: e.get('recv', [])[:2] == [3, 1] and e['recv'][3] == seq)
+            assert counters()['requestSuppressed'] > before['requestSuppressed']
+            print('PASS too-frequent Request is confirmed without reset', flush=True)
+    finally:
+        lab.wait('rate-limit recovery', lambda: lab.both_up() and lab.both_routes(), timeout=70)
+
+
 def main():
     if os.environ.get('LAB_TIMERS') != '1 1':
         raise SystemExit('test-protocol requires LAB_TIMERS="1 1" in lab.env')
@@ -584,6 +643,7 @@ def main():
     unsolicited_updates()
     timer_negotiation()
     error_messages()
+    rate_limits()
     print('PASS protocol regressions and original daemon recovery', flush=True)
 
 
