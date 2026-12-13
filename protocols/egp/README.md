@@ -84,9 +84,25 @@ Error reasons 1–4 are generated (RFC 904 sections 4.5 and A.5).
 Error messages (type 8) report an unusable length or invalid Type/Code/Status
 (reason 1), a bad data field such as a zero interval or an unparsable Update
 body (reason 2), a Poll naming a net this gateway does not serve (reason 3), and
-Hellos arriving closer than `max(1, hello/2)` seconds (reason 4). Polls are
-deliberately **not** rate-limited: RFC 904 section 4.4 makes a repeated Poll a
-legal flow that spends the unsolicited Update budget. A received Error is
+Hellos arriving closer than `max(1, hello/2)` seconds (reason 4). Input is
+rate-limited per neighbor because EGP has no authentication: new-sequence
+Polls are accepted from a token bucket (burst of four, then one per
+`max(1, poll/2)` seconds) and excess Polls are discarded silently as RFC 904
+section 4.1.1 allows, without resetting the Update budget; a repeated Poll
+(same sequence, the section 4.4 retransmission flow) always passes and still
+spends the unsolicited Update budget. Error generation is limited to a burst
+of eight and then one per second. Reset-causing Requests after the first draw
+from a token bucket (burst of two, then one per P3, 30 seconds), so a peer
+restart is never delayed but Request/Cease cycling cannot flap routes
+faster than that; while an adjacency is acquired, a retransmitted or
+suppressed Request only earns a fresh Confirm instead of resetting state
+and routes, and Cease-ack replies
+are limited (burst of four, then one per five seconds) although Cease itself
+always tears the adjacency down. Suppressed counts appear in
+`show ip egp neighbors detail` and `json`. This narrows abuse but is not
+authentication: a forged neighbor source address on the shared network can
+still Cease the adjacency or inject an Update inside a legitimate window, so
+constrain the segment with isolation or ACLs. A received Error is
 advisory only - it is counted, does not change state, and is never answered with
 another Error. Refuse (Acquisition code 2) is decoded and honoured, but this
 implementation does not send one: the only trigger left would be an invented
@@ -142,8 +158,10 @@ semantic failures, and recovery.
   enforced. Receiving indirect gateways does not add core relay/re-advertisement.
 * Deletion/shutdown uses Cease with 30-second retries and a 120-second abort.
   Duplicate Poll replies share one extra-Update allowance with triggered
-  Updates; once spent, further duplicate Polls are ignored until a new Poll.
-  Error reasons 1–4 are generated; received Error packets are advisory only.
+  Updates; once spent, further duplicate Polls are ignored until an accepted
+  new Poll. Poll, Error, Request and Cease-ack rates are limited per
+  neighbor (see above); there is still no authentication. Error reasons 1–4
+  are generated; received Error packets are advisory only.
 * Other daemons can use the `redistribute egp` name mapping. egpd itself does
   not import other protocols from the local RIB; announcements remain explicit.
 * No interoperability certification with historical implementations, prolonged
