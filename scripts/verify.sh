@@ -275,7 +275,7 @@ phase_build() {
 		local rc=0 args
 		args=(--jobs "$JOBS" --build-root "$HR_BUILD_ROOT" --prefix "$PREFIX")
 		[ "$SKIP_DIST" = 1 ] && args+=(--skip-dist)
-		"$HR_REPO_ROOT/scripts/build.sh" "${args[@]}" >>"$HR_LOG_FILE" 2>&1 || rc=$?
+		bash "$HR_REPO_ROOT/scripts/build.sh" "${args[@]}" >>"$HR_LOG_FILE" 2>&1 || rc=$?
 		if [ "$rc" = 0 ] && [ -f "$FP" ]; then
 			rec_pass "B1 构建" "build.sh 全流程成功（fetch→patch→integrate→configure→make→单测→check→dist→install→指纹）"
 		else
@@ -482,14 +482,14 @@ phase_lab() {
 		return 0
 	fi
 	local labdir="$HR_REPO_ROOT/lab/egp"
-	if [ ! -x "$labdir/lab.sh" ]; then
+	if [ ! -f "$labdir/lab.sh" ]; then
 		rec_fail "C0 实验前置" "缺少 $labdir/lab.sh"
 		return 0
 	fi
 
 	local image prefix mount env_out
 	# 参数从 lab.sh env 读（这样 lab.env 的覆盖也生效，且不需要在 verify 里重复解析）
-	env_out="$( cd "$labdir" && ./lab.sh env 2>/dev/null || true )"
+	env_out="$( cd "$labdir" && bash ./lab.sh env 2>/dev/null || true )"
 	image="$( sed -n 's/^LAB_IMAGE=\([^ ]*\).*/\1/p' <<<"$env_out" | head -1 )"
 	prefix="$( sed -n 's/^LAB_PREFIX=\([^ ]*\).*/\1/p' <<<"$env_out" | head -1 )"
 	mount="$( sed -n 's/.*LAB_MOUNT=\([^ ]*\).*/\1/p' <<<"$env_out" | head -1 )"
@@ -502,7 +502,7 @@ phase_lab() {
 		rec_pass "C0 实验前置" "podman $(podman --version | awk '{print $3}')，镜像 $image 已存在"
 	else
 		local rc=0
-		( cd "$labdir" && ./lab.sh build ) >>"$HR_LOG_FILE" 2>&1 || rc=$?
+		( cd "$labdir" && bash ./lab.sh build ) >>"$HR_LOG_FILE" 2>&1 || rc=$?
 		if [ "$rc" = 0 ]; then
 			rec_pass "C0 实验前置" "镜像不存在 → 由 Containerfile 现场构建成功（$image）"
 		else
@@ -514,18 +514,18 @@ phase_lab() {
 	if [ "$CAP_AUDIT" = 1 ]; then verify_cap_audit "$image" "$prefix" "$mount"; fi
 
 	local rc=0 out
-	out="$( cd "$labdir" && ./lab.sh up 2>&1 )" || rc=$?
+	out="$( cd "$labdir" && bash ./lab.sh up 2>&1 )" || rc=$?
 	printf '%s\n' "$out" >>"$HR_LOG_FILE"
 	if [ "$rc" = 0 ]; then
 		rec_pass "C1 实验启动" "$(grep -o '两端 EGP 邻居均已 Up（约 [0-9]*s）' <<<"$out" | head -1 || echo 'up 成功')"
 	else
 		rec_fail "C1 实验启动" "lab.sh up rc=$rc：$(tail -3 <<<"$out")"
-		( cd "$labdir" && ./lab.sh down ) >>"$HR_LOG_FILE" 2>&1 || true
+		( cd "$labdir" && bash ./lab.sh down ) >>"$HR_LOG_FILE" 2>&1 || true
 		return 0
 	fi
 
 	rc=0
-	out="$( cd "$labdir" && ./lab.sh up 2>&1 )" || rc=$?
+	out="$( cd "$labdir" && bash ./lab.sh up 2>&1 )" || rc=$?
 	printf '%s\n' "$out" >>"$HR_LOG_FILE"
 	if [ "$rc" != 0 ] && grep -qiE '已经存在|已存在|exists' <<<"$out"; then
 		rec_pass "C2 重复 up 拒绝" "第二次 up 被拒绝（rc=$rc）：$(grep -iE '已经存在|已存在|exists' <<<"$out" | head -1)"
@@ -534,7 +534,7 @@ phase_lab() {
 	fi
 
 	rc=0
-	out="$( cd "$labdir" && ./lab.sh test 2>&1 )" || rc=$?
+	out="$( cd "$labdir" && bash ./lab.sh test 2>&1 )" || rc=$?
 	printf '%s\n' "$out" >>"$HR_LOG_FILE"
 	local line
 	line="$(grep -E '^汇总:' <<<"$out" | tail -1 || true)"
@@ -555,7 +555,7 @@ phase_lab() {
 
 	rc=0
 	podman kill "egp-lab-r2" >/dev/null 2>&1 || true
-	out="$( cd "$labdir" && ./lab.sh down 2>&1 )" || rc=$?
+	out="$( cd "$labdir" && bash ./lab.sh down 2>&1 )" || rc=$?
 	printf '%s\n' "$out" >>"$HR_LOG_FILE"
 	if [ "$rc" = 0 ]; then
 		rec_pass "C4 异常中断后清理" "先 podman kill 掉一个容器，down 仍成功（rc=0）"
@@ -576,7 +576,7 @@ phase_lab() {
 	fi
 
 	rc=0
-	out="$( cd "$labdir" && ./lab.sh down 2>&1 )" || rc=$?
+	out="$( cd "$labdir" && bash ./lab.sh down 2>&1 )" || rc=$?
 	if [ "$rc" = 0 ]; then
 		rec_pass "C6 重复 down 幂等" "资源已不存在时 down 仍返回 0"
 	else
