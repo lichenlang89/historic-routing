@@ -9,7 +9,8 @@
 patches/frr/
 ├── BASELINE     钉死的 FRR 提交
 ├── SHA256SUMS   所有补丁的哈希基线（verify.sh 的 A2 检查读它）
-├── egp/         0001..0004（EGP）
+├── egp/         0001..0004（EGP，登记顺序 1，路由类型 32）
+├── igrp/        0001..0004（IGRP，登记顺序 2，路由类型 33）
 └── <下一个协议>/ 0001..0004（另有 0005 时按需提供）
 ```
 
@@ -33,6 +34,18 @@ patches/frr/
 | `0002-zebra-install-egp-routes-with-distance-140.patch` | zebra | `zebra/zebra_rib.c`、`zebra/rt_netlink.c` | **必需** |
 | `0003-vtysh-add-egpd-client-and-node.patch` | vtysh | `vtysh/vtysh.c`、`vtysh/vtysh.h`、`tools/frr-reload.py` | **必需** |
 | `0004-build-enable-egpd-and-keep-existing-tests.patch` | build | `configure.ac`、`Makefile.am`、`tests/subdir.am`、`tools/etc/frr/daemons`、`tools/frrcommon.sh.in`、用户/man 文档注册 | **必需** |
+
+IGRP 的一组（`igrp/`，以 EGP 四个补丁应用后的状态为基线生成，应用顺序在 EGP 之后）：
+
+| 补丁 | 层 | 触及文件 | 是否必需 |
+| --- | --- | --- | --- |
+| `0001-lib-add-igrp-route-type.patch` | lib | `lib/route_types.txt`、`lib/subdir.am`、`lib/command.h`、`lib/log.c` | **必需** |
+| `0002-zebra-install-igrp-routes-with-distance-141.patch` | zebra | `zebra/zebra_rib.c`、`zebra/rt_netlink.c` | **必需** |
+| `0003-vtysh-add-igrpd-client-and-node.patch` | vtysh | `vtysh/vtysh.c`、`vtysh/vtysh.h`、`tools/frr-reload.py` | **必需** |
+| `0004-build-enable-igrpd-and-keep-existing-tests.patch` | build | `configure.ac`、`Makefile.am`、`tests/subdir.am`、`tools/etc/frr/daemons`、`tools/frrcommon.sh.in`、用户/man 文档注册 | **必需** |
+
+IGRP 显示码用 `J`：Cisco 原生是 `I`，但 FRR 已把 `I` 分给 IS-IS。管理距离 141
+（历史协议 140 起按登记顺序递增），与 Cisco 原生 AD 100 的差异见 `docs/FIDELITY.md`。
 
 `lib/log.c` 的 `proto_redistnum` 映射自 S9 起并入 `0001`：路由类型和它的名字选择器是同一项能力，
 `show ip route egp` 与 `redistribute egp` 在默认构建里就必须可用，不再作为可选补丁。
