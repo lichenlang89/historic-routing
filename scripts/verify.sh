@@ -146,16 +146,26 @@ phase_repo() {
 		rec_skip "A2 补丁 SHA256" "仓库缺少 patches/frr/SHA256SUMS"
 	fi
 
-	if [ -f "$HR_REPO_ROOT/protocols/egp/evidence/SOURCES.sha256" ]; then
-		local out n
-		if out="$( cd "$HR_REPO_ROOT" && sha256sum -c protocols/egp/evidence/SOURCES.sha256 2>&1 )"; then
-			n="$(grep -c '^[0-9a-f]\{64\}  protocols/' "$HR_REPO_ROOT/protocols/egp/evidence/SOURCES.sha256" || true)"
-			rec_pass "A3 协议源码 SHA256" "$n 个文件与迁移基线一致"
+	# A3: 每个所选协议各自的源码哈希清单（protocols/<p>/evidence/SOURCES.sha256）
+	local a3_out="" a3_n=0 a3_missing="" proto
+	for proto in $PROTOS; do
+		local manifest="protocols/$proto/evidence/SOURCES.sha256" out
+		if [ -f "$HR_REPO_ROOT/$manifest" ]; then
+			if out="$( cd "$HR_REPO_ROOT" && sha256sum -c "$manifest" 2>&1 )"; then
+				a3_n=$((a3_n + $(grep -c '^[0-9a-f]\{64\}  protocols/' "$HR_REPO_ROOT/$manifest" || true)))
+			else
+				a3_out="$a3_out$proto: $out "
+			fi
 		else
-			rec_fail "A3 协议源码 SHA256" "$out"
+			a3_missing="$a3_missing $proto"
 		fi
+	done
+	if [ -n "$a3_out" ]; then
+		rec_fail "A3 协议源码 SHA256" "$a3_out"
+	elif [ -n "$a3_missing" ]; then
+		rec_skip "A3 协议源码 SHA256" "缺少源码哈希清单:$a3_missing"
 	else
-		rec_skip "A3 协议源码 SHA256" "缺少 protocols/egp/evidence/SOURCES.sha256"
+		rec_pass "A3 协议源码 SHA256" "$a3_n 个文件与源码哈希清单一致"
 	fi
 
 	# A4 放在源码树就绪之后（见主流程 verify_a4）：干净目录首次运行时还没有 frr-src
@@ -344,7 +354,7 @@ phase_build() {
 		verify_check_tests
 		verify_full_check
 	else
-		rec_skip "B5 EGP 单元测试" "没有构建树 $FRR_BUILD"
+		rec_skip "B5 单元测试" "没有构建树 $FRR_BUILD"
 		rec_skip "B6 make check-TESTS" "没有构建树 $FRR_BUILD"
 		rec_skip "B7 完整 make check" "没有构建树 $FRR_BUILD"
 	fi
