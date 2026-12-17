@@ -1,0 +1,162 @@
+From b3ee2a8a2d0c7d937c121cc2f67a3f7f292a81ba Mon Sep 17 00:00:00 2001
+From: lichenlang <lichenlang@catalystovo.com>
+Date: Thu, 17 Dec 2026 16:04:49 +0000
+Subject: [PATCH 4/4] build: enable igrpd and keep existing tests
+
+TESTS is appended with += in tests/subdir.am; the unconditional
+empty TESTS definition already added by the EGP patch keeps automake
+condition contexts compatible, so no second definition is added.
+---
+ Makefile.am            | 1 +
+ configure.ac           | 3 +++
+ doc/manpages/conf.py   | 1 +
+ doc/manpages/index.rst | 1 +
+ doc/manpages/subdir.am | 1 +
+ doc/user/protocols.rst | 1 +
+ doc/user/subdir.am     | 1 +
+ tests/subdir.am        | 5 +++++
+ tools/etc/frr/daemons  | 1 +
+ tools/frrcommon.sh.in  | 2 +-
+ 10 files changed, 16 insertions(+), 1 deletion(-)
+
+diff --git a/Makefile.am b/Makefile.am
+index 5d58e26..bb1dbbf 100644
+--- a/Makefile.am
++++ b/Makefile.am
+@@ -216,6 +216,7 @@ include sharpd/subdir.am
+ TESTS =
+ 
+ include egpd/subdir.am
++include igrpd/subdir.am
+ include pimd/subdir.am
+ include pbrd/subdir.am
+ include staticd/subdir.am
+diff --git a/configure.ac b/configure.ac
+index f141bc2..1f864a0 100644
+--- a/configure.ac
++++ b/configure.ac
+@@ -755,6 +755,7 @@ AC_ARG_ENABLE([pim6d],
+ AC_ARG_ENABLE([pbrd],
+   AS_HELP_STRING([--disable-pbrd], [do not build pbrd]))
+ AC_ARG_ENABLE([egpd], AS_HELP_STRING([--enable-egpd], [build experimental EGP daemon]))
++AC_ARG_ENABLE([igrpd], AS_HELP_STRING([--enable-igrpd], [build experimental IGRP daemon]))
+ AC_ARG_ENABLE([sharpd],
+   AS_HELP_STRING([--enable-sharpd], [build sharpd]))
+ AC_ARG_ENABLE([staticd],
+@@ -1889,6 +1890,7 @@ AS_IF([test "$enable_pbrd" != "no"], [
+ ])
+ 
+ AS_IF([test "$enable_egpd" = "yes"], [AC_DEFINE([HAVE_EGPD], [1], [egpd])])
++AS_IF([test "$enable_igrpd" = "yes"], [AC_DEFINE([HAVE_IGRPD], [1], [igrpd])])
+ 
+ AS_IF([test "$enable_sharpd" = "yes"], [
+   AC_DEFINE([HAVE_SHARPD], [1], [sharpd])
+@@ -2834,6 +2836,7 @@ AM_CONDITIONAL([PIMD], [test "$enable_pimd" != "no"])
+ AM_CONDITIONAL([PIM6D], [test "$enable_pim6d" != "no"])
+ AM_CONDITIONAL([PBRD], [test "$enable_pbrd" != "no"])
+ AM_CONDITIONAL([EGPD], [test "$enable_egpd" = "yes"])
++AM_CONDITIONAL([IGRPD], [test "$enable_igrpd" = "yes"])
+ AM_CONDITIONAL([SHARPD], [test "$enable_sharpd" = "yes"])
+ AM_CONDITIONAL([STATICD], [test "$enable_staticd" != "no"])
+ AM_CONDITIONAL([FABRICD], [test "$enable_fabricd" != "no"])
+diff --git a/doc/manpages/conf.py b/doc/manpages/conf.py
+index 5009b5d..2f0bdbc 100644
+--- a/doc/manpages/conf.py
++++ b/doc/manpages/conf.py
+@@ -311,6 +311,7 @@ man_pages = [
+     ("frr-bfdd", "frr-bfdd", fwfrr.format("a bfd"), [], 8),
+     ("frr-bgpd", "frr-bgpd", fwfrr.format("a BGPv4, BGPv4+, BGPv4-"), [], 8),
+     ("frr-egpd", "frr-egpd", "experimental historic-routing EGP stub gateway", [], 8),
++    ("frr-igrpd", "frr-igrpd", "experimental historic-routing IGRP daemon", [], 8),
+     ("frr-eigrpd", "frr-eigrpd", fwfrr.format("an EIGRP"), [], 8),
+     ("frr-fabricd", "frr-fabricd", fwfrr.format("an OpenFabric"), [], 8),
+     ("frr-isisd", "frr-isisd", fwfrr.format("an IS-IS"), [], 8),
+diff --git a/doc/manpages/index.rst b/doc/manpages/index.rst
+index 8b2169c..e5290a0 100644
+--- a/doc/manpages/index.rst
++++ b/doc/manpages/index.rst
+@@ -11,6 +11,7 @@
+    frr-bgpd
+    frr-eigrpd
+    frr-egpd
++   frr-igrpd
+    frr-isisd
+    frr-fabricd
+    frr-ldpd
+diff --git a/doc/manpages/subdir.am b/doc/manpages/subdir.am
+index 6ee9df6..abe9901 100644
+--- a/doc/manpages/subdir.am
++++ b/doc/manpages/subdir.am
+@@ -34,6 +34,7 @@ man_RSTFILES = \
+ 	# end
+ 
+ man_RSTFILES += doc/manpages/frr-egpd.rst
++man_RSTFILES += doc/manpages/frr-igrpd.rst
+ EXTRA_DIST += $(man_RSTFILES)
+ 
+ MANPARENT = doc/manpages/_build
+diff --git a/doc/user/protocols.rst b/doc/user/protocols.rst
+index b55bfc9..cf2af4f 100644
+--- a/doc/user/protocols.rst
++++ b/doc/user/protocols.rst
+@@ -16,6 +16,7 @@ Protocols
+    ldpd
+    eigrpd
+    egp
++   igrp
+    evpn
+    isisd
+    nhrpd
+diff --git a/doc/user/subdir.am b/doc/user/subdir.am
+index 5ecb1a6..f74a91a 100644
+--- a/doc/user/subdir.am
++++ b/doc/user/subdir.am
+@@ -59,6 +59,7 @@ user_RSTFILES = \
+ 	# end
+ 
+ user_RSTFILES += doc/user/egp.rst
++user_RSTFILES += doc/user/igrp.rst
+ EXTRA_DIST += \
+ 	$(user_RSTFILES) \
+ 	doc/user/Useful_Sysctl_Settings.md \
+diff --git a/tests/subdir.am b/tests/subdir.am
+index 301cc81..694e043 100644
+--- a/tests/subdir.am
++++ b/tests/subdir.am
+@@ -83,3 +83,8 @@ if EGPD
+ check_PROGRAMS += egpd/test_packet
+ TESTS += egpd/test_packet
+ endif
++
++if IGRPD
++check_PROGRAMS += igrpd/test_packet
++TESTS += igrpd/test_packet
++endif
+diff --git a/tools/etc/frr/daemons b/tools/etc/frr/daemons
+index 2ccf99b..4e2719a 100644
+--- a/tools/etc/frr/daemons
++++ b/tools/etc/frr/daemons
+@@ -28,6 +28,7 @@ eigrpd=no
+ babeld=no
+ sharpd=no
+ egpd=no
++igrpd=no
+ pbrd=no
+ bfdd=no
+ fabricd=no
+diff --git a/tools/frrcommon.sh.in b/tools/frrcommon.sh.in
+index 9b8199e..2f819bc 100755
+--- a/tools/frrcommon.sh.in
++++ b/tools/frrcommon.sh.in
+@@ -37,7 +37,7 @@ FRR_DEFAULT_PROFILE="@DFLT_NAME@" # traditional / datacenter
+ # - watchfrr does NOT belong in this list
+ # - The topotests attempt to mirror this so if you modify this order
+ #   go fix the topotests.
+-DAEMONS="mgmtd zebra bfdd bgpd ripd ripngd ospfd ospf6d isisd babeld pimd pim6d ldpd nhrpd eigrpd sharpd egpd pbrd staticd fabricd vrrpd pathd"
++DAEMONS="mgmtd zebra bfdd bgpd ripd ripngd ospfd ospf6d isisd babeld pimd pim6d ldpd nhrpd eigrpd sharpd egpd igrpd pbrd staticd fabricd vrrpd pathd"
+ RELOAD_SCRIPT="$D_PATH/frr-reload.py"
+ 
+ #
+-- 
+2.43.0
+

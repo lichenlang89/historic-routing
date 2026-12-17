@@ -1,0 +1,12 @@
+if IGRPD
+sbin_PROGRAMS += igrpd/igrpd
+vtysh_daemons += igrpd
+man8 += $(MANBUILD)/frr-igrpd.8
+endif
+igrpd_igrpd_SOURCES = igrpd/igrpd.c igrpd/igrp_packet.c
+igrpd_igrpd_LDADD = lib/libfrr.la $(LIBCAP)
+noinst_HEADERS += igrpd/igrp_packet.h igrpd/igrp_route.h igrpd/igrp_rate.h
+
+igrpd_test_packet_SOURCES = igrpd/test_packet.c igrpd/igrp_packet.c
+EXTRA_DIST += igrpd/lab.sh igrpd/README.md igrpd/test_lab.py
+igrpd_test_packet_LDADD = lib/libfrr.la $(LIBCAP)
