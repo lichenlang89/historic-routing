@@ -63,17 +63,17 @@ static inline uint32_t igrp_bandwidth_kbps(uint32_t encoded)
  * 与 K 值无关。64 位中间量防溢出，有限结果封顶 IGRP_METRIC_MAX。
  */
 static inline uint32_t igrp_composite_metric(struct igrp_weights w,
-					     uint32_t delay,
-					     uint32_t bandwidth,
-					     uint8_t reliability, uint8_t load)
+                                             uint32_t delay,
+                                             uint32_t bandwidth,
+                                             uint8_t reliability, uint8_t load)
 {
 	uint64_t metric;
 
 	if (delay == IGRP_DELAY_UNREACHABLE || !bandwidth)
 		return IGRP_METRIC_INFINITY;
 	metric = (uint64_t)w.k1 * bandwidth +
-		 (uint64_t)w.k2 * bandwidth / (256U - load) +
-		 (uint64_t)w.k3 * delay;
+	         (uint64_t)w.k2 * bandwidth / (256U - load) +
+	         (uint64_t)w.k3 * delay;
 	if (w.k5) {
 		uint32_t denom = (uint32_t)reliability + w.k4;
 
@@ -98,7 +98,7 @@ struct igrp_candidate {
  * 返回负数表示 a 更优。variance=1，只装最优候选（Hedrick 8.2 后固定）。
  */
 static inline int igrp_candidate_compare(const struct igrp_candidate *a,
-					 const struct igrp_candidate *b)
+                                         const struct igrp_candidate *b)
 {
 	uint32_t na, nb;
 
@@ -122,18 +122,18 @@ static inline int igrp_candidate_compare(const struct igrp_candidate *a,
  * （调用方用单调时钟，正常刷新时间不会是 0）。
  */
 static inline bool igrp_path_expired(time_t last_refresh, time_t now,
-				     unsigned invalid)
+                                     unsigned invalid)
 {
 	return !last_refresh || now - last_refresh >= (time_t)invalid;
 }
 enum igrp_dest_state {
-	IGRP_DEST_ACTIVE, /* 有可用路径，或 holddown 已过期可接受新路径 */
+	IGRP_DEST_ACTIVE,   /* 有可用路径，或 holddown 已过期可接受新路径 */
 	IGRP_DEST_HOLDDOWN, /* 不可达且在 holddown 期内 */
-	IGRP_DEST_FLUSH, /* 不可达且超过 flush，应删除记录 */
+	IGRP_DEST_FLUSH,    /* 不可达且超过 flush，应删除记录 */
 };
 static inline enum igrp_dest_state
 igrp_dest_state(bool unreachable, time_t last_update, time_t holddown_until,
-		time_t now, unsigned flush)
+                time_t now, unsigned flush)
 {
 	if (!unreachable)
 		return IGRP_DEST_ACTIVE;
@@ -149,8 +149,8 @@ igrp_dest_state(bool unreachable, time_t last_update, time_t holddown_until,
  * （原路径恢复）与不差于旧最优度量的信息可以接受并结束 holddown。
  */
 static inline bool igrp_holddown_accept(time_t holddown_until, time_t now,
-					bool same_neighbor, uint32_t new_metric,
-					uint32_t old_best_metric)
+                                        bool same_neighbor, uint32_t new_metric,
+                                        uint32_t old_best_metric)
 {
 	if (holddown_until <= now)
 		return true;
@@ -165,7 +165,7 @@ static inline bool igrp_holddown_accept(time_t holddown_until, time_t now,
  * 由调用方以 learned=false 区分。
  */
 static inline bool igrp_poison_reverse(bool learned, uint32_t route_ifindex,
-				       uint32_t out_ifindex)
+                                       uint32_t out_ifindex)
 {
 	return learned && route_ifindex && route_ifindex == out_ifindex;
 }

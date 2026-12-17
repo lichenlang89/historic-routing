@@ -132,14 +132,14 @@ static bool shutting_down;
 static zebra_capabilities_t caps[] = {ZCAP_NET_RAW};
 static struct zebra_privs_t privileges = {
 #if defined(FRR_USER) && defined(FRR_GROUP)
-	.user = FRR_USER,
-	.group = FRR_GROUP,
+    .user = FRR_USER,
+    .group = FRR_GROUP,
 #endif
 #ifdef VTY_GROUP
-	.vty_group = VTY_GROUP,
+    .vty_group = VTY_GROUP,
 #endif
-	.caps_p = caps,
-	.cap_num_p = array_size(caps),
+    .caps_p = caps,
+    .cap_num_p = array_size(caps),
 };
 
 static time_t now(void)
@@ -161,7 +161,7 @@ static struct in_addr subnet_of(struct in_addr addr, uint8_t prefixlen)
 	return net;
 }
 static bool addr_in_subnet(struct in_addr addr, struct in_addr base,
-			   uint8_t prefixlen)
+                           uint8_t prefixlen)
 {
 	uint32_t mask = prefix_mask(prefixlen);
 
@@ -198,7 +198,7 @@ static const char *iface_name(uint32_t ifindex, char *buf, size_t len)
 }
 /* 接口度量参数：配置覆盖优先，缺省 100Mbps / delay 10（100us）。 */
 static void iface_params(const struct igrp_iface *iface, uint32_t *bw_kbps,
-			 uint32_t *delay)
+                         uint32_t *delay)
 {
 	size_t i;
 
@@ -239,14 +239,14 @@ static size_t connected_snapshot(struct conn_snap *snap, size_t cap)
 			continue;
 		for (j = 0; j < ifaces[i].addr_count; j++) {
 			struct in_addr net = subnet_of(
-				ifaces[i].addrs[j].addr,
-				ifaces[i].addrs[j].prefixlen);
+			    ifaces[i].addrs[j].addr,
+			    ifaces[i].addrs[j].prefixlen);
 			size_t k;
 
 			for (k = 0; k < count; k++)
 				if (snap[k].net.s_addr == net.s_addr &&
 				    snap[k].prefixlen ==
-					    ifaces[i].addrs[j].prefixlen)
+				        ifaces[i].addrs[j].prefixlen)
 					break;
 			if (k < count || count == cap)
 				continue;
@@ -296,7 +296,7 @@ static struct vector path_vector(const struct path *p)
 	v.load = p->load > 1 ? p->load : 1;
 	v.hopcount = p->hopcount;
 	v.metric = igrp_composite_metric(weights, v.delay, v.bandwidth,
-					 v.reliability, v.load);
+	                                 v.reliability, v.load);
 	return v;
 }
 static bool path_usable(const struct path *p, time_t t, struct vector *v)
@@ -323,13 +323,13 @@ static struct path *best_path(struct dest *d, time_t t, struct vector *best_v)
 			continue;
 		}
 		cand = (struct igrp_candidate){.metric = v.metric,
-					       .hopcount = v.hopcount,
-					       .nexthop = d->paths[i].nexthop,
-					       .ifindex = d->paths[i].ifindex};
+		                               .hopcount = v.hopcount,
+		                               .nexthop = d->paths[i].nexthop,
+		                               .ifindex = d->paths[i].ifindex};
 		cur = (struct igrp_candidate){.metric = best_v->metric,
-					      .hopcount = best_v->hopcount,
-					      .nexthop = best->nexthop,
-					      .ifindex = best->ifindex};
+		                              .hopcount = best_v->hopcount,
+		                              .nexthop = best->nexthop,
+		                              .ifindex = best->ifindex};
 		if (igrp_candidate_compare(&cand, &cur) < 0) {
 			best = &d->paths[i];
 			*best_v = v;
@@ -338,8 +338,8 @@ static struct path *best_path(struct dest *d, time_t t, struct vector *best_v)
 	return best;
 }
 static void route_send(struct in_addr net, uint8_t prefixlen,
-		       struct in_addr nexthop, uint32_t ifindex,
-		       uint32_t metric, bool add)
+                       struct in_addr nexthop, uint32_t ifindex,
+                       uint32_t metric, bool add)
 {
 	struct zapi_route api = {0};
 
@@ -360,7 +360,7 @@ static void route_send(struct in_addr net, uint8_t prefixlen,
 	api.nexthops[0].ifindex = ifindex;
 	api.nexthops[0].gate.ipv4 = nexthop;
 	zclient_route_send(add ? ZEBRA_ROUTE_ADD : ZEBRA_ROUTE_DELETE, zc,
-			   &api);
+	                   &api);
 }
 /* 重算最优并与已下发快照对账：换下一跳先删旧再装新，避免 zebra 把
  * 同类型两条下一跳并成多路径。 */
@@ -375,7 +375,7 @@ static void recompute_dest(struct dest *d, time_t t)
 	if (!best) {
 		if (d->installed) {
 			route_send(d->net, d->prefixlen, d->inst_nexthop,
-				   d->inst_ifindex, d->inst_metric, false);
+			           d->inst_ifindex, d->inst_metric, false);
 			d->installed = false;
 		}
 		return;
@@ -384,12 +384,12 @@ static void recompute_dest(struct dest *d, time_t t)
 	    (d->inst_nexthop.s_addr != best->nexthop.s_addr ||
 	     d->inst_ifindex != best->ifindex)) {
 		route_send(d->net, d->prefixlen, d->inst_nexthop,
-			   d->inst_ifindex, d->inst_metric, false);
+		           d->inst_ifindex, d->inst_metric, false);
 		d->installed = false;
 	}
 	if (!d->installed || d->inst_metric != v.metric)
 		route_send(d->net, d->prefixlen, best->nexthop,
-			   best->ifindex, v.metric, true);
+		           best->ifindex, v.metric, true);
 	d->installed = true;
 	d->inst_nexthop = best->nexthop;
 	d->inst_ifindex = best->ifindex;
@@ -442,7 +442,7 @@ static size_t path_count(const struct dest *d)
  * 最后向量用于毒性通告。返回是否有状态变化。
  */
 static bool remove_path(struct dest *d, struct in_addr nexthop,
-			uint32_t ifindex, time_t t)
+                        uint32_t ifindex, time_t t)
 {
 	struct vector v;
 	struct path *best = best_path(d, t, &v);
@@ -480,9 +480,9 @@ static void clear_dests(void)
 	for (i = 0; i < MAX_DESTS; i++) {
 		if (dests[i].used && dests[i].installed)
 			route_send(dests[i].net, dests[i].prefixlen,
-				   dests[i].inst_nexthop,
-				   dests[i].inst_ifindex,
-				   dests[i].inst_metric, false);
+			           dests[i].inst_nexthop,
+			           dests[i].inst_ifindex,
+			           dests[i].inst_metric, false);
 	}
 	memset(dests, 0, sizeof(dests));
 }
@@ -505,7 +505,8 @@ static int adv_compare(const void *a, const void *b)
 		return ea->cls < eb->cls ? -1 : 1;
 	na = ntohl(ea->net.s_addr);
 	nb = ntohl(eb->net.s_addr);
-	return na < nb ? -1 : na > nb ? 1 : 0;
+	return na < nb ? -1 : na > nb ? 1
+	                              : 0;
 }
 /*
  * 把一个组件（直连/学到/不可达目的地）按出口接口分类后并入通告表：
@@ -514,9 +515,9 @@ static int adv_compare(const void *a, const void *b)
  * 优先于毒性通告，其次度量小者胜。
  */
 static void adv_add(struct adv_entry *adv, size_t *count, size_t cap,
-		    struct in_addr out_major, struct in_addr net,
-		    uint8_t prefixlen, uint8_t cls_hint, bool poison,
-		    const struct vector *v, uint8_t hopcount)
+                    struct in_addr out_major, struct in_addr net,
+                    uint8_t prefixlen, uint8_t cls_hint, bool poison,
+                    const struct vector *v, uint8_t hopcount)
 {
 	struct in_addr adv_net, major = igrp_major_network(net);
 	uint8_t cls;
@@ -531,9 +532,9 @@ static void adv_add(struct adv_entry *adv, size_t *count, size_t cap,
 	} else {
 		adv_net = major;
 		cls = cls_hint == IGRP_EXTERIOR &&
-			      prefixlen == igrp_classlen(net) * 8
-			      ? IGRP_EXTERIOR
-			      : IGRP_SYSTEM;
+		              prefixlen == igrp_classlen(net) * 8
+		          ? IGRP_EXTERIOR
+		          : IGRP_SYSTEM;
 	}
 	for (i = 0; i < *count; i++) {
 		if (adv[i].net.s_addr != adv_net.s_addr)
@@ -544,7 +545,7 @@ static void adv_add(struct adv_entry *adv, size_t *count, size_t cap,
 			adv[i].v = *v;
 			adv[i].hopcount = hopcount;
 		} else if (adv[i].poison == poison &&
-			   v->metric < adv[i].v.metric) {
+		           v->metric < adv[i].v.metric) {
 			adv[i].cls = cls;
 			adv[i].v = *v;
 			adv[i].hopcount = hopcount;
@@ -561,7 +562,7 @@ static void adv_add(struct adv_entry *adv, size_t *count, size_t cap,
 	(*count)++;
 }
 static bool send_packet(struct igrp_iface *iface, struct in_addr dst,
-			const uint8_t *payload, size_t len)
+                        const uint8_t *payload, size_t len)
 {
 	uint8_t buf[20 + IGRP_MAX_PKT];
 	struct sockaddr_in sin = {.sin_family = AF_INET, .sin_addr = dst};
@@ -585,12 +586,12 @@ static bool send_packet(struct igrp_iface *iface, struct in_addr dst,
 	buf[11] = (uint8_t)csum;
 	memcpy(buf + 20, payload, len);
 	if (sendto(iface->fd, buf, 20 + len, 0, (struct sockaddr *)&sin,
-		   sizeof(sin)) != (ssize_t)(20 + len)) {
+	           sizeof(sin)) != (ssize_t)(20 + len)) {
 		if (igrp_token_bucket_allow(&iface->log_bucket, now(), 1,
-					    60)) {
+		                            60)) {
 			zlog_warn("IGRP send on %s: %s (%u suppressed)",
-				  iface->name, safe_strerror(errno),
-				  iface->send_fail_suppressed);
+			          iface->name, safe_strerror(errno),
+			          iface->send_fail_suppressed);
 			iface->send_fail_suppressed = 0;
 		} else {
 			iface->send_fail_suppressed++;
@@ -623,22 +624,22 @@ static void send_update(struct igrp_iface *iface, const struct in_addr *dst)
 		iface_params(&ifaces[i], &bw_kbps, &delay);
 		for (j = 0; j < ifaces[i].addr_count; j++) {
 			struct vector v = {
-				.delay = delay,
-				.bandwidth = igrp_bandwidth_encode(bw_kbps),
-				.mtu = IGRP_DEFAULT_MTU,
-				.reliability = 255,
-				.load = 1,
-				.hopcount = 0,
+			    .delay = delay,
+			    .bandwidth = igrp_bandwidth_encode(bw_kbps),
+			    .mtu = IGRP_DEFAULT_MTU,
+			    .reliability = 255,
+			    .load = 1,
+			    .hopcount = 0,
 			};
 
 			v.metric = igrp_composite_metric(
-				weights, v.delay, v.bandwidth, v.reliability,
-				v.load);
+			    weights, v.delay, v.bandwidth, v.reliability,
+			    v.load);
 			adv_add(adv, &count, array_size(adv), out_major,
-				subnet_of(ifaces[i].addrs[j].addr,
-					  ifaces[i].addrs[j].prefixlen),
-				ifaces[i].addrs[j].prefixlen, IGRP_SYSTEM,
-				false, &v, 0);
+			        subnet_of(ifaces[i].addrs[j].addr,
+			                  ifaces[i].addrs[j].prefixlen),
+			        ifaces[i].addrs[j].prefixlen, IGRP_SYSTEM,
+			        false, &v, 0);
 		}
 	}
 	/* 学到与不可达组件。 */
@@ -656,11 +657,11 @@ static void send_update(struct igrp_iface *iface, const struct in_addr *dst)
 				continue;
 			v = path_vector(&d->last_path);
 			adv_add(adv, &count, array_size(adv), out_major,
-				d->net, d->prefixlen, d->last_path.cls, true,
-				&v,
-				d->last_path.hopcount < IGRP_MAX_HOPS
-					? d->last_path.hopcount + 1
-					: IGRP_MAX_HOPS);
+			        d->net, d->prefixlen, d->last_path.cls, true,
+			        &v,
+			        d->last_path.hopcount < IGRP_MAX_HOPS
+			            ? d->last_path.hopcount + 1
+			            : IGRP_MAX_HOPS);
 			continue;
 		}
 		for (j = 0; j < MAX_PATHS; j++) {
@@ -671,9 +672,9 @@ static void send_update(struct igrp_iface *iface, const struct in_addr *dst)
 			if (!path_usable(p, t, &v))
 				continue;
 			poison = dst ? p->ifindex == iface->ifindex &&
-					       p->nexthop.s_addr == dst->s_addr
-				     : igrp_poison_reverse(true, p->ifindex,
-							   iface->ifindex);
+			                   p->nexthop.s_addr == dst->s_addr
+			             : igrp_poison_reverse(true, p->ifindex,
+			                                   iface->ifindex);
 			if (poison) {
 				if (!best_poison || v.metric < poison_v.metric) {
 					best_poison = p;
@@ -686,18 +687,18 @@ static void send_update(struct igrp_iface *iface, const struct in_addr *dst)
 		}
 		if (best_ok)
 			adv_add(adv, &count, array_size(adv), out_major,
-				d->net, d->prefixlen, best_ok->cls, false,
-				&ok_v,
-				best_ok->hopcount < IGRP_MAX_HOPS
-					? best_ok->hopcount + 1
-					: IGRP_MAX_HOPS);
+			        d->net, d->prefixlen, best_ok->cls, false,
+			        &ok_v,
+			        best_ok->hopcount < IGRP_MAX_HOPS
+			            ? best_ok->hopcount + 1
+			            : IGRP_MAX_HOPS);
 		else if (best_poison)
 			adv_add(adv, &count, array_size(adv), out_major,
-				d->net, d->prefixlen, best_poison->cls, true,
-				&poison_v,
-				best_poison->hopcount < IGRP_MAX_HOPS
-					? best_poison->hopcount + 1
-					: IGRP_MAX_HOPS);
+			        d->net, d->prefixlen, best_poison->cls, true,
+			        &poison_v,
+			        best_poison->hopcount < IGRP_MAX_HOPS
+			            ? best_poison->hopcount + 1
+			            : IGRP_MAX_HOPS);
 	}
 	qsort(adv, count, sizeof(*adv), adv_compare);
 	target.s_addr = dst ? dst->s_addr : htonl(0xFFFFFFFFU);
@@ -705,8 +706,8 @@ static void send_update(struct igrp_iface *iface, const struct in_addr *dst)
 	off = 0;
 	do {
 		struct igrp_message msg = {.opcode = IGRP_OPCODE_UPDATE,
-					   .edition = edition,
-					   .as = local_as};
+		                           .edition = edition,
+		                           .as = local_as};
 		uint8_t buf[IGRP_MAX_PKT];
 		size_t chunk = count - off;
 		int len;
@@ -717,15 +718,15 @@ static void send_update(struct igrp_iface *iface, const struct in_addr *dst)
 			struct adv_entry *e = &adv[off + i];
 
 			msg.entries[i] = (struct igrp_entry){
-				.net = e->net,
-				.cls = e->cls,
-				.delay = e->poison ? IGRP_DELAY_UNREACHABLE
-						   : e->v.delay,
-				.bandwidth = e->v.bandwidth,
-				.mtu = e->v.mtu,
-				.reliability = e->v.reliability,
-				.load = e->v.load,
-				.hopcount = e->hopcount,
+			    .net = e->net,
+			    .cls = e->cls,
+			    .delay = e->poison ? IGRP_DELAY_UNREACHABLE
+			                       : e->v.delay,
+			    .bandwidth = e->v.bandwidth,
+			    .mtu = e->v.mtu,
+			    .reliability = e->v.reliability,
+			    .load = e->v.load,
+			    .hopcount = e->hopcount,
 			};
 		}
 		msg.count = chunk;
@@ -742,7 +743,7 @@ static void send_update(struct igrp_iface *iface, const struct in_addr *dst)
 static void send_request(struct igrp_iface *iface)
 {
 	struct igrp_message msg = {.opcode = IGRP_OPCODE_REQUEST,
-				   .as = local_as};
+	                           .as = local_as};
 	uint8_t buf[IGRP_HEADER_LEN];
 	struct in_addr dst;
 	int len;
@@ -764,7 +765,7 @@ static void trigger_cb(struct event *event)
 	/* triggered 限速：桶空时延后重试，不丢变化。 */
 	if (!igrp_token_bucket_allow(&iface->trigger_bucket, now(), 4, 1)) {
 		event_add_timer_msec(master, trigger_cb, iface, 1000,
-				     &iface->trigger_event);
+		                     &iface->trigger_event);
 		return;
 	}
 	send_update(iface, NULL);
@@ -783,7 +784,7 @@ static void schedule_triggered(void)
 		    iface->trigger_event)
 			continue;
 		event_add_timer_msec(master, trigger_cb, iface, 200,
-				     &iface->trigger_event);
+		                     &iface->trigger_event);
 	}
 }
 static unsigned jittered_interval(unsigned interval)
@@ -798,7 +799,7 @@ static unsigned jittered_interval(unsigned interval)
 /* ---- 接收 ---- */
 
 static void neighbor_seen(struct igrp_iface *iface, struct in_addr src,
-			  const struct igrp_message *msg, time_t t)
+                          const struct igrp_message *msg, time_t t)
 {
 	struct neighbor *free_slot = NULL;
 	size_t i;
@@ -825,7 +826,7 @@ static void neighbor_seen(struct igrp_iface *iface, struct in_addr src,
 	free_slot->addr = src;
 	free_slot->ifindex = iface->ifindex;
 	snprintf(free_slot->ifname, sizeof(free_slot->ifname), "%s",
-		 iface->name);
+	         iface->name);
 	free_slot->as = msg->as;
 	free_slot->edition = msg->edition;
 	free_slot->last_seen = t;
@@ -834,7 +835,7 @@ static void neighbor_seen(struct igrp_iface *iface, struct in_addr src,
 /* 处理一个条目，返回通告相关状态是否变化。畸形包已在解码层整包
  * 拒绝；这里的跳过都是语义层（掩码不符、直连重合、holddown 等）。 */
 static bool process_entry(struct igrp_iface *iface, struct in_addr src,
-			  const struct igrp_entry *e, time_t t)
+                          const struct igrp_entry *e, time_t t)
 {
 	uint8_t prefixlen;
 	struct dest *d;
@@ -863,8 +864,8 @@ static bool process_entry(struct igrp_iface *iface, struct in_addr src,
 		return false;
 	iface_params(iface, &bw_kbps, &delay);
 	withdrawal = igrp_entry_unreachable(e) ||
-		     e->hopcount >= IGRP_MAX_HOPS ||
-		     e->delay + delay >= IGRP_DELAY_UNREACHABLE;
+	             e->hopcount >= IGRP_MAX_HOPS ||
+	             e->delay + delay >= IGRP_DELAY_UNREACHABLE;
 	if (withdrawal) {
 		/* 只认自己学到的路径的撤销；陌生毒性通告不制造 holddown，
 		 * 否则任何人都能把任意目的地打进 holddown。 */
@@ -878,21 +879,21 @@ static bool process_entry(struct igrp_iface *iface, struct in_addr src,
 		return false;
 	if (d->unreachable) {
 		struct path probe = {.used = true,
-				     .nexthop = src,
-				     .ifindex = iface->ifindex,
-				     .cls = e->cls,
-				     .delay = e->delay,
-				     .bandwidth = e->bandwidth,
-				     .mtu = e->mtu,
-				     .reliability = e->reliability,
-				     .load = e->load,
-				     .hopcount = e->hopcount};
+		                     .nexthop = src,
+		                     .ifindex = iface->ifindex,
+		                     .cls = e->cls,
+		                     .delay = e->delay,
+		                     .bandwidth = e->bandwidth,
+		                     .mtu = e->mtu,
+		                     .reliability = e->reliability,
+		                     .load = e->load,
+		                     .hopcount = e->hopcount};
 		struct vector v = path_vector(&probe);
 		bool same = src.s_addr == d->holddown_source.s_addr &&
-			    iface->ifindex == d->holddown_ifindex;
+		            iface->ifindex == d->holddown_ifindex;
 
 		if (!igrp_holddown_accept(d->holddown_until, t, same,
-					  v.metric, d->holddown_metric))
+		                          v.metric, d->holddown_metric))
 			return false;
 		d->unreachable = false;
 		d->holddown_until = 0;
@@ -905,9 +906,9 @@ static bool process_entry(struct igrp_iface *iface, struct in_addr src,
 		    p->ifindex != iface->ifindex)
 			continue;
 		changed = p->cls != e->cls || p->delay != e->delay ||
-			  p->bandwidth != e->bandwidth || p->mtu != e->mtu ||
-			  p->reliability != e->reliability ||
-			  p->load != e->load || p->hopcount != e->hopcount;
+		          p->bandwidth != e->bandwidth || p->mtu != e->mtu ||
+		          p->reliability != e->reliability ||
+		          p->load != e->load || p->hopcount != e->hopcount;
 		p->cls = e->cls;
 		p->delay = e->delay;
 		p->bandwidth = e->bandwidth;
@@ -924,16 +925,16 @@ static bool process_entry(struct igrp_iface *iface, struct in_addr src,
 		struct path *slot = NULL, *worst = NULL;
 		struct vector worst_v = {0};
 		struct path probe = {.used = true,
-				     .nexthop = src,
-				     .ifindex = iface->ifindex,
-				     .cls = e->cls,
-				     .delay = e->delay,
-				     .bandwidth = e->bandwidth,
-				     .mtu = e->mtu,
-				     .reliability = e->reliability,
-				     .load = e->load,
-				     .hopcount = e->hopcount,
-				     .last_refresh = t};
+		                     .nexthop = src,
+		                     .ifindex = iface->ifindex,
+		                     .cls = e->cls,
+		                     .delay = e->delay,
+		                     .bandwidth = e->bandwidth,
+		                     .mtu = e->mtu,
+		                     .reliability = e->reliability,
+		                     .load = e->load,
+		                     .hopcount = e->hopcount,
+		                     .last_refresh = t};
 		struct vector v = path_vector(&probe);
 
 		for (i = 0; i < MAX_PATHS; i++) {
@@ -973,9 +974,9 @@ static void receive(struct event *event)
 	time_t t = now();
 
 	event_add_read(master, receive, iface, iface->fd,
-		       &iface->read_event);
+	               &iface->read_event);
 	len = recvfrom(iface->fd, buf, sizeof(buf), 0,
-		       (struct sockaddr *)&src, &slen);
+	               (struct sockaddr *)&src, &slen);
 	if (len < 20 || (buf[0] >> 4) != 4 || buf[9] != IGRP_IP_PROTO)
 		return;
 	ihl = (buf[0] & 15) * 4;
@@ -988,7 +989,7 @@ static void receive(struct event *event)
 	for (i = 0; i < iface->addr_count && !dst_ok; i++) {
 		uint32_t mask = prefix_mask(iface->addrs[i].prefixlen);
 		uint32_t bcast = (ntohl(iface->addrs[i].addr.s_addr) & mask) |
-				 ~mask;
+		                 ~mask;
 
 		if (ntohl(dst.s_addr) == bcast)
 			dst_ok = true;
@@ -1037,7 +1038,7 @@ static void receive(struct event *event)
 
 		for (i = 0; i < msg.count; i++)
 			changed |= process_entry(iface, src.sin_addr,
-						 &msg.entries[i], t);
+			                         &msg.entries[i], t);
 		if (changed)
 			schedule_triggered();
 	}
@@ -1061,13 +1062,13 @@ static void tick(struct event *event)
 			continue;
 		if (d->unreachable) {
 			if (igrp_dest_state(true, d->last_update,
-					    d->holddown_until, t,
-					    timer_flush) == IGRP_DEST_FLUSH) {
+			                    d->holddown_until, t,
+			                    timer_flush) == IGRP_DEST_FLUSH) {
 				if (d->installed)
 					route_send(d->net, d->prefixlen,
-						   d->inst_nexthop,
-						   d->inst_ifindex,
-						   d->inst_metric, false);
+					           d->inst_nexthop,
+					           d->inst_ifindex,
+					           d->inst_metric, false);
 				memset(d, 0, sizeof(*d));
 			}
 			continue;
@@ -1077,9 +1078,9 @@ static void tick(struct event *event)
 
 			if (p->used &&
 			    igrp_path_expired(p->last_refresh, t,
-					      timer_invalid))
+			                      timer_invalid))
 				changed |= remove_path(d, p->nexthop,
-						       p->ifindex, t);
+				                       p->ifindex, t);
 		}
 	}
 	/* 邻居记录保留到 flush，之后若无路径引用则回收。 */
@@ -1097,9 +1098,9 @@ static void tick(struct event *event)
 			for (k = 0; k < MAX_PATHS; k++)
 				if (dests[j].paths[k].used &&
 				    dests[j].paths[k].nexthop.s_addr ==
-					    neighbors[i].addr.s_addr &&
+				        neighbors[i].addr.s_addr &&
 				    dests[j].paths[k].ifindex ==
-					    neighbors[i].ifindex)
+				        neighbors[i].ifindex)
 					referenced = true;
 		}
 		if (!referenced)
@@ -1114,7 +1115,7 @@ static void tick(struct event *event)
 			/* 启用时 socket 打开失败（如权限未就绪）则重试。 */
 			if (open_iface_socket(iface)) {
 				iface->next_update =
-					t + jittered_interval(timer_update);
+				    t + jittered_interval(timer_update);
 				send_request(iface);
 				schedule_triggered();
 			}
@@ -1135,8 +1136,8 @@ static void tick(struct event *event)
 /* ---- 接口表与启用状态 ---- */
 
 static bool iface_should_enable(struct igrp_iface *iface,
-				struct in_addr *primary,
-				uint8_t *primary_prefixlen)
+                                struct in_addr *primary,
+                                uint8_t *primary_prefixlen)
 {
 	size_t i, j;
 
@@ -1144,7 +1145,7 @@ static bool iface_should_enable(struct igrp_iface *iface,
 		return false;
 	for (i = 0; i < iface->addr_count; i++) {
 		struct in_addr major =
-			igrp_major_network(iface->addrs[i].addr);
+		    igrp_major_network(iface->addrs[i].addr);
 
 		if (!major.s_addr)
 			continue;
@@ -1168,31 +1169,31 @@ static bool open_iface_socket(struct igrp_iface *iface)
 		fd = socket(AF_INET, SOCK_RAW, IGRP_IP_PROTO);
 		if (fd >= 0) {
 			setsockopt(fd, SOL_SOCKET, SO_BROADCAST, &one,
-				   sizeof(one));
+			           sizeof(one));
 			setsockopt(fd, IPPROTO_IP, IP_HDRINCL, &one,
-				   sizeof(one));
+			           sizeof(one));
 			/* 绑设备而不是绑单播地址：广播更新的目的地址
 			 * 是 255.255.255.255，绑单播地址收不到。 */
 #ifdef SO_BINDTODEVICE
 			bound_device =
-				setsockopt(fd, SOL_SOCKET, SO_BINDTODEVICE,
-					   iface->name,
-					   strlen(iface->name) + 1) == 0;
+			    setsockopt(fd, SOL_SOCKET, SO_BINDTODEVICE,
+			               iface->name,
+			               strlen(iface->name) + 1) == 0;
 #endif
 		}
 	}
 	if (fd < 0) {
 		if (igrp_token_bucket_allow(&iface->log_bucket, now(), 1, 60))
 			zlog_warn("IGRP raw socket on %s: %s", iface->name,
-				  safe_strerror(errno));
+			          safe_strerror(errno));
 		return false;
 	}
 	if (!bound_device)
 		zlog_warn("IGRP SO_BINDTODEVICE %s failed, continuing unbound",
-			  iface->name);
+		          iface->name);
 	if (set_nonblocking(fd) < 0) {
 		zlog_warn("IGRP nonblocking %s: %s", iface->name,
-			  safe_strerror(errno));
+		          safe_strerror(errno));
 		close(fd);
 		return false;
 	}
@@ -1221,8 +1222,8 @@ static void drop_iface_state(struct igrp_iface *iface, time_t t)
 			if (dests[i].paths[j].used &&
 			    dests[i].paths[j].ifindex == iface->ifindex)
 				remove_path(&dests[i],
-					    dests[i].paths[j].nexthop,
-					    iface->ifindex, t);
+				            dests[i].paths[j].nexthop,
+				            iface->ifindex, t);
 	}
 	for (i = 0; i < MAX_NEIGHBORS; i++)
 		if (neighbors[i].used &&
@@ -1235,7 +1236,7 @@ static void drop_iface_state(struct igrp_iface *iface, time_t t)
  * 回来的直连目的地清掉不可达记录，最后重算并触发更新。
  */
 static void topology_changed(const struct conn_snap *before,
-			     size_t before_count)
+                             size_t before_count)
 {
 	static struct conn_snap after[MAX_IFACES * MAX_IF_ADDRS];
 	size_t after_count, i, j;
@@ -1257,7 +1258,7 @@ static void topology_changed(const struct conn_snap *before,
 			iface->primary_prefixlen = plen;
 			if (open_iface_socket(iface)) {
 				iface->next_update =
-					t + jittered_interval(timer_update);
+				    t + jittered_interval(timer_update);
 				send_request(iface);
 			}
 			changed = true;
@@ -1267,8 +1268,8 @@ static void topology_changed(const struct conn_snap *before,
 			drop_iface_state(iface, t);
 			changed = true;
 		} else if (should &&
-			   (iface->primary.s_addr != primary.s_addr ||
-			    iface->primary_prefixlen != plen)) {
+		           (iface->primary.s_addr != primary.s_addr ||
+		            iface->primary_prefixlen != plen)) {
 			iface->primary = primary;
 			iface->primary_prefixlen = plen;
 			changed = true;
@@ -1302,15 +1303,15 @@ static void topology_changed(const struct conn_snap *before,
 			d->last_update = t;
 			if (!d->has_last_path) {
 				d->last_path = (struct path){
-					.used = true,
-					.cls = IGRP_SYSTEM,
-					.delay = IGRP_DEFAULT_DELAY,
-					.bandwidth = igrp_bandwidth_encode(
-						IGRP_DEFAULT_BANDWIDTH_KBPS),
-					.mtu = IGRP_DEFAULT_MTU,
-					.reliability = 255,
-					.load = 1,
-					.hopcount = 0,
+				    .used = true,
+				    .cls = IGRP_SYSTEM,
+				    .delay = IGRP_DEFAULT_DELAY,
+				    .bandwidth = igrp_bandwidth_encode(
+				        IGRP_DEFAULT_BANDWIDTH_KBPS),
+				    .mtu = IGRP_DEFAULT_MTU,
+				    .reliability = 255,
+				    .load = 1,
+				    .hopcount = 0,
 				};
 				d->has_last_path = true;
 			}
@@ -1352,7 +1353,7 @@ static struct igrp_iface *upsert_iface(const char *name, uint32_t ifindex)
 		ifaces[i].ifindex = ifindex;
 		if (name)
 			snprintf(ifaces[i].name, sizeof(ifaces[i].name),
-				 "%s", name);
+			         "%s", name);
 		return &ifaces[i];
 	}
 	return NULL;
@@ -1366,7 +1367,7 @@ static struct igrp_iface *upsert_iface(const char *name, uint32_t ifindex)
 static int zebra_iface_add(ZAPI_CALLBACK_ARGS)
 {
 	struct interface *ifp = zebra_interface_add_read(zclient->ibuf,
-							 vrf_id);
+	                                                 vrf_id);
 	static struct conn_snap before[MAX_IFACES * MAX_IF_ADDRS];
 	size_t count;
 	struct igrp_iface *iface;
@@ -1383,7 +1384,7 @@ static int zebra_iface_add(ZAPI_CALLBACK_ARGS)
 static int zebra_iface_delete(ZAPI_CALLBACK_ARGS)
 {
 	struct interface *ifp = zebra_interface_state_read(zclient->ibuf,
-							   vrf_id);
+	                                                   vrf_id);
 	static struct conn_snap before[MAX_IFACES * MAX_IF_ADDRS];
 	size_t count;
 	struct igrp_iface *iface;
@@ -1409,7 +1410,7 @@ static int zebra_iface_delete(ZAPI_CALLBACK_ARGS)
 static int zebra_iface_state(ZAPI_CALLBACK_ARGS)
 {
 	struct interface *ifp = zebra_interface_state_read(zclient->ibuf,
-							   vrf_id);
+	                                                   vrf_id);
 	static struct conn_snap before[MAX_IFACES * MAX_IF_ADDRS];
 	size_t count;
 	struct igrp_iface *iface;
@@ -1428,8 +1429,8 @@ static int zebra_iface_state(ZAPI_CALLBACK_ARGS)
 static int zebra_iface_address(ZAPI_CALLBACK_ARGS)
 {
 	struct connected *c = zebra_interface_address_read(cmd,
-							   zclient->ibuf,
-							   vrf_id);
+	                                                   zclient->ibuf,
+	                                                   vrf_id);
 	static struct conn_snap before[MAX_IFACES * MAX_IF_ADDRS];
 	size_t count, i;
 	struct igrp_iface *iface;
@@ -1446,7 +1447,7 @@ static int zebra_iface_address(ZAPI_CALLBACK_ARGS)
 	snprintf(name, sizeof(name), "%s", c->ifp ? c->ifp->name : "");
 	family = c->address ? c->address->family : AF_UNSPEC;
 	addr = c->address && family == AF_INET ? c->address->u.prefix4
-					       : (struct in_addr){0};
+	                                       : (struct in_addr){0};
 	prefixlen = c->address ? c->address->prefixlen : 0;
 	if (cmd == ZEBRA_INTERFACE_ADDRESS_DELETE)
 		connected_free(&c);
@@ -1473,8 +1474,8 @@ static int zebra_iface_address(ZAPI_CALLBACK_ARGS)
 			if (iface->addrs[i].addr.s_addr != addr.s_addr)
 				continue;
 			memmove(&iface->addrs[i], &iface->addrs[i + 1],
-				(iface->addr_count - i - 1) *
-					sizeof(iface->addrs[0]));
+			        (iface->addr_count - i - 1) *
+			            sizeof(iface->addrs[0]));
 			iface->addr_count--;
 			break;
 		}
@@ -1483,12 +1484,12 @@ static int zebra_iface_address(ZAPI_CALLBACK_ARGS)
 	return 0;
 }
 static zclient_handler *const zebra_handlers[] = {
-	[ZEBRA_INTERFACE_ADD] = zebra_iface_add,
-	[ZEBRA_INTERFACE_DELETE] = zebra_iface_delete,
-	[ZEBRA_INTERFACE_UP] = zebra_iface_state,
-	[ZEBRA_INTERFACE_DOWN] = zebra_iface_state,
-	[ZEBRA_INTERFACE_ADDRESS_ADD] = zebra_iface_address,
-	[ZEBRA_INTERFACE_ADDRESS_DELETE] = zebra_iface_address,
+    [ZEBRA_INTERFACE_ADD] = zebra_iface_add,
+    [ZEBRA_INTERFACE_DELETE] = zebra_iface_delete,
+    [ZEBRA_INTERFACE_UP] = zebra_iface_state,
+    [ZEBRA_INTERFACE_DOWN] = zebra_iface_state,
+    [ZEBRA_INTERFACE_ADDRESS_ADD] = zebra_iface_address,
+    [ZEBRA_INTERFACE_ADDRESS_DELETE] = zebra_iface_address,
 };
 static void zebra_connected(struct zclient *client)
 {
@@ -1499,9 +1500,9 @@ static void zebra_connected(struct zclient *client)
 	for (i = 0; i < MAX_DESTS; i++)
 		if (dests[i].used && dests[i].installed)
 			route_send(dests[i].net, dests[i].prefixlen,
-				   dests[i].inst_nexthop,
-				   dests[i].inst_ifindex,
-				   dests[i].inst_metric, true);
+			           dests[i].inst_nexthop,
+			           dests[i].inst_ifindex,
+			           dests[i].inst_metric, true);
 }
 
 /* ---- 配置 CLI（扁平 CONFIG_NODE，与 egpd 风格一致）---- */
@@ -1558,14 +1559,14 @@ DEFUN(igrp_timers, igrp_timers_cmd,
 		if (ifaces[i].used && ifaces[i].enabled &&
 		    ifaces[i].next_update > now() + (time_t)timer_update)
 			ifaces[i].next_update =
-				now() + jittered_interval(timer_update);
+			    now() + jittered_interval(timer_update);
 	schedule_triggered();
 	return CMD_SUCCESS;
 }
 DEFUN(no_igrp_timers, no_igrp_timers_cmd,
       "no igrp timers [(1-65535) (1-65535) (1-65535) (1-65535)]",
       NO_STR "IGRP\nReset timers to 90/270/280/630\nOld update\n"
-      "Old invalid\nOld holddown\nOld flush\n")
+             "Old invalid\nOld holddown\nOld flush\n")
 {
 	timer_update = IGRP_DEFAULT_UPDATE;
 	timer_invalid = IGRP_DEFAULT_INVALID;
@@ -1591,7 +1592,7 @@ DEFUN(igrp_weights, igrp_weights_cmd,
 DEFUN(no_igrp_weights, no_igrp_weights_cmd,
       "no igrp metric weights [(0-255) (0-255) (0-255) (0-255) (0-255)]",
       NO_STR "IGRP\nComposite metric\nReset weights to 1 0 1 0 0\n"
-      "Old K1\nOld K2\nOld K3\nOld K4\nOld K5\n")
+             "Old K1\nOld K2\nOld K3\nOld K4\nOld K5\n")
 {
 	weights = igrp_weights_default();
 	recompute_all(now());
@@ -1600,7 +1601,7 @@ DEFUN(no_igrp_weights, no_igrp_weights_cmd,
 }
 DEFUN(igrp_network, igrp_network_cmd, "[no] igrp network A.B.C.D",
       NO_STR "IGRP\nEnable interfaces in classful major network\n"
-      "Major network address (no host bits)\n")
+             "Major network address (no host bits)\n")
 {
 	static struct conn_snap before[MAX_IFACES * MAX_IF_ADDRS];
 	size_t count, i;
@@ -1610,7 +1611,7 @@ DEFUN(igrp_network, igrp_network_cmd, "[no] igrp network A.B.C.D",
 	inet_pton(AF_INET, argv[argc - 1]->arg, &net);
 	if (!igrp_is_major_network(net)) {
 		vty_out(vty,
-			"IGRP network requires a classful major network address\n");
+		        "IGRP network requires a classful major network address\n");
 		return CMD_WARNING_CONFIG_FAILED;
 	}
 	for (i = 0; i < network_count; i++)
@@ -1623,7 +1624,7 @@ DEFUN(igrp_network, igrp_network_cmd, "[no] igrp network A.B.C.D",
 	count = connected_snapshot(before, array_size(before));
 	if (no) {
 		memmove(&networks[i], &networks[i + 1],
-			(network_count - i - 1) * sizeof(networks[0]));
+		        (network_count - i - 1) * sizeof(networks[0]));
 		network_count--;
 	} else {
 		networks[network_count++] = net;
@@ -1644,7 +1645,7 @@ static struct if_cfg *upsert_if_cfg(const char *name)
 		memset(&if_cfgs[i], 0, sizeof(if_cfgs[i]));
 		if_cfgs[i].used = true;
 		snprintf(if_cfgs[i].name, sizeof(if_cfgs[i].name), "%s",
-			 name);
+		         name);
 		return &if_cfgs[i];
 	}
 	return NULL;
@@ -1690,7 +1691,7 @@ DEFUN(no_igrp_interface, no_igrp_interface_cmd, "no igrp interface WORD",
 DEFUN(no_igrp_interface_bw, no_igrp_interface_bw_cmd,
       "no igrp interface WORD bandwidth [(1-10000000)]",
       NO_STR "IGRP\nInterface metric parameters\nInterface name\n"
-      "Reset bandwidth to default\nOld bandwidth in kbps\n")
+             "Reset bandwidth to default\nOld bandwidth in kbps\n")
 {
 	size_t i;
 
@@ -1705,7 +1706,7 @@ DEFUN(no_igrp_interface_bw, no_igrp_interface_bw_cmd,
 DEFUN(no_igrp_interface_delay, no_igrp_interface_delay_cmd,
       "no igrp interface WORD delay [(1-16777215)]",
       NO_STR "IGRP\nInterface metric parameters\nInterface name\n"
-      "Reset delay to default\nOld delay in 10us units\n")
+             "Reset delay to default\nOld delay in 10us units\n")
 {
 	size_t i;
 
@@ -1742,7 +1743,7 @@ static size_t neighbor_route_count(const struct neighbor *n)
 		for (j = 0; j < MAX_PATHS; j++)
 			if (dests[i].paths[j].used &&
 			    dests[i].paths[j].nexthop.s_addr ==
-				    n->addr.s_addr &&
+			        n->addr.s_addr &&
 			    dests[i].paths[j].ifindex == n->ifindex)
 				count++;
 	}
@@ -1753,12 +1754,12 @@ static void show_header(struct vty *vty)
 	size_t i;
 
 	vty_out(vty,
-		"IGRP local AS %u, zebra %s, timers update %u invalid %u "
-		"holddown %u flush %u\n",
-		local_as, zc->sock >= 0 ? "connected" : "disconnected",
-		timer_update, timer_invalid, timer_holddown, timer_flush);
+	        "IGRP local AS %u, zebra %s, timers update %u invalid %u "
+	        "holddown %u flush %u\n",
+	        local_as, zc->sock >= 0 ? "connected" : "disconnected",
+	        timer_update, timer_invalid, timer_holddown, timer_flush);
 	vty_out(vty, "Metric weights K1=%u K2=%u K3=%u K4=%u K5=%u\n",
-		weights.k1, weights.k2, weights.k3, weights.k4, weights.k5);
+	        weights.k1, weights.k2, weights.k3, weights.k4, weights.k5);
 	for (i = 0; i < network_count; i++)
 		vty_out(vty, "Network %pI4\n", &networks[i]);
 	for (i = 0; i < MAX_IFACES; i++) {
@@ -1767,17 +1768,17 @@ static void show_header(struct vty *vty)
 		if (!ifaces[i].used)
 			continue;
 		vty_out(vty, "Interface %s %s", ifaces[i].name,
-			ifaces[i].enabled ? "enabled" : "disabled");
+		        ifaces[i].enabled ? "enabled" : "disabled");
 		for (j = 0; j < ifaces[i].addr_count; j++)
 			vty_out(vty, " %pI4/%u", &ifaces[i].addrs[j].addr,
-				ifaces[i].addrs[j].prefixlen);
+			        ifaces[i].addrs[j].prefixlen);
 		vty_out(vty, "\n");
 	}
 }
 DEFUN(show_igrp_neighbors, show_igrp_neighbors_cmd,
       "show ip igrp neighbors [detail] [json]",
       SHOW_STR IP_STR "IGRP\nNeighbors\nPer-neighbor detail\n"
-      "JSON output\n")
+                      "JSON output\n")
 {
 	int idx = 0;
 	bool detail = argv_find(argv, argc, "detail", &idx);
@@ -1792,7 +1793,7 @@ DEFUN(show_igrp_neighbors, show_igrp_neighbors_cmd,
 
 		json_object_int_add(top, "localAs", local_as);
 		json_object_boolean_add(top, "zebraConnected",
-					zc->sock >= 0);
+		                        zc->sock >= 0);
 		for (i = 0; i < MAX_NEIGHBORS; i++) {
 			struct json_object *o;
 
@@ -1800,21 +1801,21 @@ DEFUN(show_igrp_neighbors, show_igrp_neighbors_cmd,
 				continue;
 			o = json_object_new_object();
 			json_object_string_add(
-				o, "address",
-				inet_ntop(AF_INET, &neighbors[i].addr, buf,
-					  sizeof(buf)));
+			    o, "address",
+			    inet_ntop(AF_INET, &neighbors[i].addr, buf,
+			              sizeof(buf)));
 			json_object_string_add(o, "interface",
-					       neighbors[i].ifname);
+			                       neighbors[i].ifname);
 			json_object_int_add(o, "as", neighbors[i].as);
 			json_object_int_add(o, "edition",
-					    neighbors[i].edition);
+			                    neighbors[i].edition);
 			json_object_int_add(o, "age",
-					    (int)(t - neighbors[i].last_seen));
+			                    (int)(t - neighbors[i].last_seen));
 			json_object_int_add(o, "updatesReceived",
-					    neighbors[i].updates_rx);
+			                    neighbors[i].updates_rx);
 			json_object_int_add(
-				o, "routeCount",
-				(int)neighbor_route_count(&neighbors[i]));
+			    o, "routeCount",
+			    (int)neighbor_route_count(&neighbors[i]));
 			json_object_array_add(arr, o);
 		}
 		json_object_object_add(top, "neighbors", arr);
@@ -1823,18 +1824,18 @@ DEFUN(show_igrp_neighbors, show_igrp_neighbors_cmd,
 	}
 	show_header(vty);
 	vty_out(vty,
-		"Neighbor         Interface  AS     Edition Age    Updates Routes\n");
+	        "Neighbor         Interface  AS     Edition Age    Updates Routes\n");
 	for (i = 0; i < MAX_NEIGHBORS; i++) {
 		size_t j, k;
 
 		if (!neighbors[i].used)
 			continue;
 		vty_out(vty, "%pI4 %s %u %u %llds %u %zu\n",
-			&neighbors[i].addr, neighbors[i].ifname,
-			neighbors[i].as, neighbors[i].edition,
-			(long long)(t - neighbors[i].last_seen),
-			neighbors[i].updates_rx,
-			neighbor_route_count(&neighbors[i]));
+		        &neighbors[i].addr, neighbors[i].ifname,
+		        neighbors[i].as, neighbors[i].edition,
+		        (long long)(t - neighbors[i].last_seen),
+		        neighbors[i].updates_rx,
+		        neighbor_route_count(&neighbors[i]));
 		if (!detail)
 			continue;
 		for (j = 0; j < MAX_DESTS; j++) {
@@ -1846,16 +1847,16 @@ DEFUN(show_igrp_neighbors, show_igrp_neighbors_cmd,
 
 				if (!p->used ||
 				    p->nexthop.s_addr !=
-					    neighbors[i].addr.s_addr ||
+				        neighbors[i].addr.s_addr ||
 				    p->ifindex != neighbors[i].ifindex)
 					continue;
 				v = path_vector(p);
 				vty_out(vty,
-					"  %pI4/%u metric %u delay %u "
-					"bandwidth %u hopcount %u\n",
-					&dests[j].net, dests[j].prefixlen,
-					v.metric, v.delay, v.bandwidth,
-					v.hopcount);
+				        "  %pI4/%u metric %u delay %u "
+				        "bandwidth %u hopcount %u\n",
+				        &dests[j].net, dests[j].prefixlen,
+				        v.metric, v.delay, v.bandwidth,
+				        v.hopcount);
 			}
 		}
 	}
@@ -1879,7 +1880,7 @@ DEFUN(show_igrp_routes, show_igrp_routes_cmd,
 	} else {
 		show_header(vty);
 		vty_out(vty,
-			"Prefix            Metric   NextHop         Interface Hop State\n");
+		        "Prefix            Metric   NextHop         Interface Hop State\n");
 	}
 	/* 直连目的地。 */
 	for (i = 0; i < MAX_IFACES; i++) {
@@ -1890,40 +1891,40 @@ DEFUN(show_igrp_routes, show_igrp_routes_cmd,
 		iface_params(&ifaces[i], &bw_kbps, &delay);
 		for (j = 0; j < ifaces[i].addr_count; j++) {
 			struct in_addr net = subnet_of(
-				ifaces[i].addrs[j].addr,
-				ifaces[i].addrs[j].prefixlen);
+			    ifaces[i].addrs[j].addr,
+			    ifaces[i].addrs[j].prefixlen);
 			uint8_t plen = ifaces[i].addrs[j].prefixlen;
 			uint32_t metric = igrp_composite_metric(
-				weights, delay,
-				igrp_bandwidth_encode(bw_kbps), 255, 1);
+			    weights, delay,
+			    igrp_bandwidth_encode(bw_kbps), 255, 1);
 
 			if (as_json) {
 				struct json_object *o =
-					json_object_new_object();
+				    json_object_new_object();
 
 				snprintf(pbuf, sizeof(pbuf), "%s/%u",
-					 inet_ntop(AF_INET, &net, buf,
-						   sizeof(buf)),
-					 plen);
+				         inet_ntop(AF_INET, &net, buf,
+				                   sizeof(buf)),
+				         plen);
 				json_object_string_add(o, "prefix", pbuf);
 				json_object_string_add(o, "type", "connected");
 				json_object_int_add(o, "metric", metric);
 				json_object_string_add(
-					o, "nexthop",
-					inet_ntop(AF_INET,
-						  &ifaces[i].addrs[j].addr,
-						  buf, sizeof(buf)));
+				    o, "nexthop",
+				    inet_ntop(AF_INET,
+				              &ifaces[i].addrs[j].addr,
+				              buf, sizeof(buf)));
 				json_object_string_add(o, "interface",
-						       ifaces[i].name);
+				                       ifaces[i].name);
 				json_object_int_add(o, "hopcount", 0);
 				json_object_string_add(o, "state", "active");
 				json_object_array_add(arr, o);
 			} else {
 				vty_out(vty,
-					"%pI4/%u %u %pI4 %s 0 connected\n",
-					&net, plen, metric,
-					&ifaces[i].addrs[j].addr,
-					ifaces[i].name);
+				        "%pI4/%u %u %pI4 %s 0 connected\n",
+				        &net, plen, metric,
+				        &ifaces[i].addrs[j].addr,
+				        ifaces[i].name);
 			}
 		}
 	}
@@ -1938,55 +1939,55 @@ DEFUN(show_igrp_routes, show_igrp_routes_cmd,
 			continue;
 		best = d->unreachable ? NULL : best_path(d, t, &v);
 		state = best ? "active"
-			     : igrp_dest_state(d->unreachable, d->last_update,
-					       d->holddown_until, t,
-					       timer_flush) ==
-				       IGRP_DEST_HOLDDOWN
-				     ? "holddown"
-				     : "unreachable";
+		        : igrp_dest_state(d->unreachable, d->last_update,
+		                          d->holddown_until, t,
+		                          timer_flush) ==
+		                IGRP_DEST_HOLDDOWN
+		            ? "holddown"
+		            : "unreachable";
 		if (as_json) {
 			struct json_object *o = json_object_new_object();
 
 			snprintf(pbuf, sizeof(pbuf), "%s/%u",
-				 inet_ntop(AF_INET, &d->net, buf,
-					   sizeof(buf)),
-				 d->prefixlen);
+			         inet_ntop(AF_INET, &d->net, buf,
+			                   sizeof(buf)),
+			         d->prefixlen);
 			json_object_string_add(o, "prefix", pbuf);
 			json_object_string_add(o, "type", "igrp");
 			json_object_int_add(o, "metric",
-					    best ? (int)v.metric : -1);
+			                    best ? (int)v.metric : -1);
 			if (best) {
 				json_object_string_add(
-					o, "nexthop",
-					inet_ntop(AF_INET, &best->nexthop, buf,
-						  sizeof(buf)));
+				    o, "nexthop",
+				    inet_ntop(AF_INET, &best->nexthop, buf,
+				              sizeof(buf)));
 				json_object_string_add(
-					o, "interface",
-					iface_name(best->ifindex, ifbuf,
-						   sizeof(ifbuf)));
+				    o, "interface",
+				    iface_name(best->ifindex, ifbuf,
+				               sizeof(ifbuf)));
 				json_object_int_add(o, "hopcount",
-						    v.hopcount);
+				                    v.hopcount);
 				json_object_int_add(o, "delay", (int)v.delay);
 				json_object_int_add(o, "bandwidth",
-						    (int)v.bandwidth);
+				                    (int)v.bandwidth);
 				json_object_int_add(o, "mtu", v.mtu);
 				json_object_int_add(o, "reliability",
-						    v.reliability);
+				                    v.reliability);
 				json_object_int_add(o, "load", v.load);
 			}
 			json_object_string_add(o, "state", state);
 			json_object_int_add(o, "age",
-					    (int)(t - d->last_update));
+			                    (int)(t - d->last_update));
 			json_object_array_add(arr, o);
 		} else if (best) {
 			vty_out(vty, "%pI4/%u %u %pI4 %s %u %s\n", &d->net,
-				d->prefixlen, v.metric, &best->nexthop,
-				iface_name(best->ifindex, ifbuf,
-					   sizeof(ifbuf)),
-				v.hopcount, state);
+			        d->prefixlen, v.metric, &best->nexthop,
+			        iface_name(best->ifindex, ifbuf,
+			                   sizeof(ifbuf)),
+			        v.hopcount, state);
 		} else {
 			vty_out(vty, "%pI4/%u inaccessible - - - %s\n",
-				&d->net, d->prefixlen, state);
+			        &d->net, d->prefixlen, state);
 		}
 	}
 	if (as_json) {
@@ -2012,14 +2013,14 @@ static int config_write(struct vty *vty)
 	    timer_holddown != IGRP_DEFAULT_HOLDDOWN ||
 	    timer_flush != IGRP_DEFAULT_FLUSH) {
 		vty_out(vty, "igrp timers %u %u %u %u\n", timer_update,
-			timer_invalid, timer_holddown, timer_flush);
+		        timer_invalid, timer_holddown, timer_flush);
 		wrote = 1;
 	}
 	if (weights.k1 != 1 || weights.k2 != 0 || weights.k3 != 1 ||
 	    weights.k4 != 0 || weights.k5 != 0) {
 		vty_out(vty, "igrp metric weights %u %u %u %u %u\n",
-			weights.k1, weights.k2, weights.k3, weights.k4,
-			weights.k5);
+		        weights.k1, weights.k2, weights.k3, weights.k4,
+		        weights.k5);
 		wrote = 1;
 	}
 	for (i = 0; i < network_count; i++) {
@@ -2033,7 +2034,7 @@ static int config_write(struct vty *vty)
 		vty_out(vty, "igrp interface %s", if_cfgs[i].name);
 		if (if_cfgs[i].bw_set)
 			vty_out(vty, " bandwidth %u",
-				if_cfgs[i].bandwidth_kbps);
+			        if_cfgs[i].bandwidth_kbps);
 		if (if_cfgs[i].delay_set)
 			vty_out(vty, " delay %u", if_cfgs[i].delay);
 		vty_out(vty, "\n");
@@ -2042,10 +2043,10 @@ static int config_write(struct vty *vty)
 	return wrote;
 }
 static struct cmd_node igrp_node = {.name = "igrp",
-				    .node = IGRP_NODE,
-				    .parent_node = CONFIG_NODE,
-				    .prompt = "",
-				    .config_write = config_write};
+                                    .node = IGRP_NODE,
+                                    .parent_node = CONFIG_NODE,
+                                    .prompt = "",
+                                    .config_write = config_write};
 static FRR_NORETURN void finish(void)
 {
 	size_t i;
@@ -2071,14 +2072,14 @@ static void rotate(void)
 	zlog_rotate();
 }
 static struct frr_signal_t signals[] = {
-	{.signal = SIGINT, .handler = terminate},
-	{.signal = SIGTERM, .handler = terminate},
-	{.signal = SIGUSR1, .handler = rotate},
+    {.signal = SIGINT, .handler = terminate},
+    {.signal = SIGTERM, .handler = terminate},
+    {.signal = SIGUSR1, .handler = rotate},
 };
 FRR_DAEMON_INFO(igrpd, IGRP, .vty_port = 0,
-		.proghelp = "Experimental IGRP daemon",
-		.signals = signals, .n_signals = array_size(signals),
-		.privs = &privileges);
+                .proghelp = "Experimental IGRP daemon",
+                .signals = signals, .n_signals = array_size(signals),
+                .privs = &privileges);
 int main(int argc, char **argv)
 {
 	int opt;
@@ -2091,7 +2092,7 @@ int main(int argc, char **argv)
 	srand((unsigned)(time(NULL) ^ getpid()));
 	vrf_init(NULL, NULL, NULL, NULL);
 	zc = zclient_new(master, &zclient_options_default, zebra_handlers,
-			 array_size(zebra_handlers));
+	                 array_size(zebra_handlers));
 	zclient_init(zc, ZEBRA_ROUTE_IGRP, 0, &privileges);
 	zc->zebra_connected = zebra_connected;
 	install_node(&igrp_node);

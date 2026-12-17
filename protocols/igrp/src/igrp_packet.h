@@ -42,13 +42,13 @@ enum igrp_class {
 struct igrp_entry {
 	/* 解码后补全的完整网络地址；interior 的首字节来自源地址。 */
 	struct in_addr net;
-	uint8_t cls; /* enum igrp_class */
-	uint32_t delay; /* 10us 单位；IGRP_DELAY_UNREACHABLE 为不可达 */
+	uint8_t cls;        /* enum igrp_class */
+	uint32_t delay;     /* 10us 单位；IGRP_DELAY_UNREACHABLE 为不可达 */
 	uint32_t bandwidth; /* 编码值 10^7/kbps，非零 */
 	uint16_t mtu;
 	uint8_t reliability; /* 1..255，255 为 100% */
-	uint8_t load; /* 0..255，255 为满载 */
-	uint8_t hopcount; /* 0..IGRP_MAX_HOPS */
+	uint8_t load;        /* 0..255，255 为满载 */
+	uint8_t hopcount;    /* 0..IGRP_MAX_HOPS */
 };
 
 struct igrp_message {
@@ -76,7 +76,7 @@ int igrp_entry_unreachable(const struct igrp_entry *entry);
  * 且不保证 msg 内容（调用方不得部分采用）。
  */
 int igrp_decode(const uint8_t *buf, size_t len, struct in_addr src,
-		struct igrp_message *msg);
+                struct igrp_message *msg);
 /*
  * 编码：条目须已按 interior/system/exterior 分段排列，且 net 与 cls 一致
  * 可编码（interior 不是主网络本身，system/exterior 必须是主网络）。

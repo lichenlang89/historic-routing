@@ -8,10 +8,10 @@
 #include <string.h>
 
 static int tests;
-#define CHECK(x)                                                               \
-	do {                                                                   \
-		tests++;                                                       \
-		assert(x);                                                     \
+#define CHECK(x)           \
+	do {               \
+		tests++;   \
+		assert(x); \
 	} while (0)
 
 static struct in_addr addr(const char *s)
@@ -38,13 +38,63 @@ static void seal(uint8_t *b, size_t len)
  * exterior 198.51.100.0（前 3 字节）。
  */
 static const uint8_t golden[] = {
-	0x11, 7, 0, 100, 0, 1, 0, 1, 0, 1, 0xe6, 0xf4,
-	/* interior 10.1.0.0 delay=10 bw=100 mtu=1500 rel=255 load=1 hop=0 */
-	1, 0, 0, 0, 0, 10, 0, 0, 100, 0x05, 0xdc, 255, 1, 0,
-	/* system 172.16.0.0 delay=2000 bw=6476 mtu=1500 rel=255 load=1 hop=1 */
-	172, 16, 0, 0, 0x07, 0xd0, 0, 0x19, 0x4c, 0x05, 0xdc, 255, 1, 1,
-	/* exterior 198.51.100.0 delay=5000 bw=1000 mtu=576 rel=200 load=128 hop=3 */
-	198, 51, 100, 0, 0x13, 0x88, 0, 0x03, 0xe8, 0x02, 0x40, 200, 128, 3,
+    0x11,
+    7,
+    0,
+    100,
+    0,
+    1,
+    0,
+    1,
+    0,
+    1,
+    0xe6,
+    0xf4,
+    /* interior 10.1.0.0 delay=10 bw=100 mtu=1500 rel=255 load=1 hop=0 */
+    1,
+    0,
+    0,
+    0,
+    0,
+    10,
+    0,
+    0,
+    100,
+    0x05,
+    0xdc,
+    255,
+    1,
+    0,
+    /* system 172.16.0.0 delay=2000 bw=6476 mtu=1500 rel=255 load=1 hop=1 */
+    172,
+    16,
+    0,
+    0,
+    0x07,
+    0xd0,
+    0,
+    0x19,
+    0x4c,
+    0x05,
+    0xdc,
+    255,
+    1,
+    1,
+    /* exterior 198.51.100.0 delay=5000 bw=1000 mtu=576 rel=200 load=128 hop=3 */
+    198,
+    51,
+    100,
+    0,
+    0x13,
+    0x88,
+    0,
+    0x03,
+    0xe8,
+    0x02,
+    0x40,
+    200,
+    128,
+    3,
 };
 
 static void test_golden(void)
@@ -209,27 +259,26 @@ static void test_malformed(void)
 	/* 条目数上限：104 合法，105 整包拒绝。 */
 	{
 		struct igrp_message big = {.opcode = IGRP_OPCODE_UPDATE,
-					   .as = 100};
+		                           .as = 100};
 		size_t n;
 
 		for (n = 0; n < IGRP_MAX_ENTRIES; n++) {
 			big.entries[n] = (struct igrp_entry){
-				.cls = IGRP_SYSTEM,
-				.delay = 10,
-				.bandwidth = 100,
-				.mtu = 1500,
-				.reliability = 255,
-				.load = 1,
+			    .cls = IGRP_SYSTEM,
+			    .delay = 10,
+			    .bandwidth = 100,
+			    .mtu = 1500,
+			    .reliability = 255,
+			    .load = 1,
 			};
 			big.entries[n].net.s_addr =
-				htonl(0xC0000200U + (uint32_t)(n << 8));
+			    htonl(0xC0000200U + (uint32_t)(n << 8));
 		}
 		big.count = IGRP_MAX_ENTRIES;
 		CHECK(igrp_encode(b, sizeof(b), &big) ==
 		      IGRP_HEADER_LEN + IGRP_MAX_ENTRIES * IGRP_ENTRY_LEN);
-		CHECK(igrp_decode(b, IGRP_HEADER_LEN +
-					     IGRP_MAX_ENTRIES * IGRP_ENTRY_LEN,
-				  addr("10.99.0.2"), &m) == 0);
+		CHECK(igrp_decode(b, IGRP_HEADER_LEN + IGRP_MAX_ENTRIES * IGRP_ENTRY_LEN,
+		                  addr("10.99.0.2"), &m) == 0);
 		CHECK(m.count == IGRP_MAX_ENTRIES);
 		big.count = IGRP_MAX_ENTRIES + 1;
 		CHECK(igrp_encode(b, sizeof(b), &big) < 0);
@@ -240,12 +289,12 @@ static void test_malformed(void)
 		b[6] = 0;
 		b[7] = IGRP_MAX_ENTRIES + 1;
 		seal(b, IGRP_HEADER_LEN +
-				(IGRP_MAX_ENTRIES + 1) * IGRP_ENTRY_LEN);
+		            (IGRP_MAX_ENTRIES + 1) * IGRP_ENTRY_LEN);
 		CHECK(igrp_decode(b,
-				  IGRP_HEADER_LEN +
-					  (IGRP_MAX_ENTRIES + 1) *
-						  IGRP_ENTRY_LEN,
-				  addr("10.99.0.2"), &m) < 0);
+		                  IGRP_HEADER_LEN +
+		                      (IGRP_MAX_ENTRIES + 1) *
+		                          IGRP_ENTRY_LEN,
+		                  addr("10.99.0.2"), &m) < 0);
 	}
 
 	/* 编码侧同样严格：段序、分类、重复、容量、AS。 */
@@ -297,7 +346,7 @@ static void test_metric(void)
 	CHECK(w.k1 == 1 && w.k2 == 0 && w.k3 == 1 && w.k4 == 0 && w.k5 == 0);
 	/* 带宽编码已知值（Hedrick 的例子）。 */
 	CHECK(igrp_bandwidth_encode(10000) == 1000); /* 10Mbps 以太网 */
-	CHECK(igrp_bandwidth_encode(1544) == 6476); /* T1 */
+	CHECK(igrp_bandwidth_encode(1544) == 6476);  /* T1 */
 	CHECK(igrp_bandwidth_encode(64) == 156250);
 	CHECK(igrp_bandwidth_encode(100000) == 100);
 	CHECK(igrp_bandwidth_encode(10000000) == 1);
@@ -334,9 +383,9 @@ static void test_metric(void)
 static void test_candidate(void)
 {
 	struct igrp_candidate a = {.metric = 100,
-				   .hopcount = 2,
-				   .nexthop = addr("10.0.0.2"),
-				   .ifindex = 3};
+	                           .hopcount = 2,
+	                           .nexthop = addr("10.0.0.2"),
+	                           .ifindex = 3};
 	struct igrp_candidate b = a;
 
 	CHECK(igrp_candidate_compare(&a, &b) == 0);

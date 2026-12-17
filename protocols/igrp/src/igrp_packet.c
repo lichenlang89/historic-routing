@@ -29,7 +29,8 @@ int igrp_classlen(struct in_addr addr)
 
 	if (n == 0 || n == 127 || n >= 224)
 		return 0;
-	return n < 128 ? 1 : n < 192 ? 2 : 3;
+	return n < 128 ? 1 : n < 192 ? 2
+	                             : 3;
 }
 struct in_addr igrp_major_network(struct in_addr addr)
 {
@@ -38,7 +39,7 @@ struct in_addr igrp_major_network(struct in_addr addr)
 
 	if (n)
 		net.s_addr = htonl(ntohl(addr.s_addr) &
-				   (0xFFFFFFFFU << (32 - n * 8)));
+		                   (0xFFFFFFFFU << (32 - n * 8)));
 	return net;
 }
 int igrp_is_major_network(struct in_addr addr)
@@ -103,7 +104,7 @@ static int entry_valid(const struct igrp_entry *e)
 	return igrp_is_major_network(e->net);
 }
 int igrp_decode(const uint8_t *buf, size_t len, struct in_addr src,
-		struct igrp_message *msg)
+                struct igrp_message *msg)
 {
 	size_t counts[3], total, i, j;
 	uint8_t cls = IGRP_INTERIOR;
