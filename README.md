@@ -2,8 +2,9 @@
 
 在现代 Linux 上重现历史路由协议，观察邻居建立、路由交换和实际转发。
 
-项目基于 FRRouting，独立维护协议实现和适配补丁。目前可用的是 **EGP（RFC 904）**：
-`egpd` 负责协议通信，通过 Zebra 将学到的路由写入内核，并由 `vtysh` 提供配置和查询。
+项目基于 FRRouting，独立维护协议实现和适配补丁。目前实现 **EGP（RFC 904）**
+与 **IGRP（Hedrick 文档，无 RFC）**：`egpd` / `igrpd` 负责协议通信，
+通过 Zebra 将学到的路由写入内核，并由 `vtysh` 提供配置和查询。
 适合协议学习、抓包分析和隔离网络实验。
 
 当前发布版：[v0.1.1（预发布版）](https://github.com/lichenlang89/historic-routing/releases/tag/v0.1.1)，
@@ -11,21 +12,31 @@
 
 > **发布版与 main 的区别**：`main` 分支包含 v0.1.1 之后尚未发布的改动
 > （EGP reload 修复、多网关 Update、`show ip egp neighbors detail`、Error 报文、
-> 可选 SELinux profile 包等，见 [CHANGELOG 的 Unreleased](CHANGELOG.md#unreleased)）。
+> 可选 SELinux profile 包，以及实验性 IGRP 实现等，
+> 见 [CHANGELOG 的 Unreleased](CHANGELOG.md#unreleased)）。
 > 下文标注「main 未发布」的内容在 v0.1.1 安装包中不可用；从源码构建 `main` 才能使用。
+> IGRP 目前只在未发布源码中，v0.1.1 安装包不包含 `igrpd`。
 
 ## 它支持什么
 
 | 协议 | 规范 | 状态 |
 | --- | --- | --- |
 | EGP | [RFC 904](https://www.rfc-editor.org/rfc/rfc904.html) | 已实现实验性 stub gateway，可建立邻居、交换路由并验证转发 |
+| IGRP | Hedrick *An Introduction to IGRP*（无 RFC） | 实验实现（main 未发布）：广播发现邻居、interior/system 分类通告、复合度量；验证范围见 [忠实度矩阵](docs/FIDELITY.md) |
 | GGP | [RFC 823](https://www.rfc-editor.org/rfc/rfc823.html) | 计划中，尚无实现 |
 | HELLO | [RFC 891](https://www.rfc-editor.org/rfc/rfc891.html) | 计划中，尚无实现 |
 
 EGP 使用 IPv4 协议号 **8**，路由在 `show ip route` 中显示为 **G**，管理距离为 **140**。
 当前实现支持 IPv4 A/B/C 类网络、默认 VRF，最多 16 个邻居；不支持 CIDR、IPv6、
 认证或 RFC 904 的 core gateway 功能。接收公共有类网络上的内部/外部多网关 Update，逐网关维护候选，
-不跨 AS 比较距离，也不转告学到的路由。具体行为见 [RFC 实现范围](docs/FIDELITY.md)。
+不跨 AS 比较距离，也不转告学到的路由。具体行为见 [实现范围](docs/FIDELITY.md)。
+
+IGRP 使用 IPv4 协议号 **9**，路由显示为 **J**（Cisco 原生用 `I`，但 FRR 里
+`I` 已被 IS-IS 占用），管理距离为 **141**（Cisco 原生为 100，本项目按登记顺序
+递增）。它是有类距离向量协议：无显式邻居配置、两端 AS 必须相同、默认复合度量
+为带宽倒数加延迟、variance 固定为 1、无认证，未与 Cisco IOS 互通验证。
+配置与限制见 [IGRP 说明](protocols/igrp/README.md)，双路由器实验见
+[lab/igrp](lab/igrp/)。
 
 ## 安装（发布版 v0.1.1）
 
@@ -169,10 +180,11 @@ export LAB_PREFIX=/opt/historic-routing/27f287be9
 | 路径 | 内容 |
 | --- | --- |
 | [protocols/egp/](protocols/egp/) | EGP 守护进程、报文编解码和单元测试 |
+| [protocols/igrp/](protocols/igrp/) | IGRP 守护进程、配置说明和限制（main 未发布） |
 | [patches/frr/](patches/frr/) | FRR 固定基线与集成补丁 |
 | [scripts/](scripts/) | 构建、验证和打包脚本 |
 | [lab/](lab/) | 双路由器容器实验 |
-| [wireshark/](wireshark/) | EGP Lua 报文解析器、安装说明和离线回归 |
+| [wireshark/](wireshark/) | EGP / IGRP Lua 报文解析器、安装说明和离线回归 |
 | [架构说明](docs/ARCHITECTURE.md) | 协议如何接入 FRR |
 | [新增协议指南](docs/ADD_A_PROTOCOL.md) | 目录约定、资源登记和接入步骤 |
 | [AI 协作指南](AGENTS.md) | 编码助手的项目边界、验证流程和交付要求；Claude 入口见 [CLAUDE.md](CLAUDE.md) |

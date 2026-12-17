@@ -38,6 +38,24 @@ v0.1.1（2026-10-25）之后 `main` 的变更，尚未发布。
   Refuse 只接收不生成（RFC 904 没有定时器上限，加了会拒绝仍然合法的配置）。
 - `lab.sh reload`：frr-reload 重载 egpd 配置的回归（不重启、不抖邻居、可幂等）。
 
+### Added（IGRP，main 未发布）
+
+- 实验性 IGRP 实现：`igrpd` 以 IP 协议号 9 广播 update/request，
+  interior/system/exterior 有类分类通告，复合度量（默认带宽倒数加延迟，
+  K 权重可调），invalid/holddown/flush 老化与毒性撤路；配置面
+  `igrp local-as` / `timers` / `metric weights` / `network` /
+  `interface bandwidth|delay`，查询面 `show ip igrp neighbors [detail] [json]`、
+  `show ip igrp routes [json]`。路由类型 33、显示码 `J`（`I` 已被 IS-IS
+  占用；Cisco 原生用 `I`）、管理距离 141（Cisco 原生为 100）。
+  规格以 Hedrick *An Introduction to IGRP* 为主（无 RFC）；
+  variance 固定为 1、无认证，未与 Cisco IOS 互通验证。
+- Wireshark IGRP Lua 解析器（`igrp_custom`，IP 协议号 9）与离线夹具，
+  `test_dissector.py` 同时回归 EGP 与 IGRP 两个解析器。
+- `lab/igrp/` 双路由器容器实验：与 `lab/egp` 独立的容器名/网段/镜像，
+  interior 与 system 分类拓扑、ping 数据面、撤 network 撤路验证。
+- 文档：`protocols/igrp/README.md`、`docs/FIDELITY.md` 新增 IGRP 节
+  （规格来源、资源占用、已支持/简化/未实现与验证边界）。
+
 ### Added（协议与工具）
 
 - EGP 协议补全（PR #2、#3、#5、#6、#7、#11）：Update 按实际 distance 分组编码、

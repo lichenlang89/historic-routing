@@ -41,8 +41,9 @@
 
 ## 项目边界和修改位置
 
-这是基于 FRRouting 重现历史路由协议的实验项目。目前实现 EGP；GGP 和 HELLO 尚未实现。
-`egpd` 通过 ZAPI 将路由交给 Zebra，由 Zebra 修改内核路由。所有协议共用同一次
+这是基于 FRRouting 重现历史路由协议的实验项目。目前实现 EGP 与 IGRP；
+GGP 和 HELLO 尚未实现。
+`egpd` / `igrpd` 通过 ZAPI 将路由交给 Zebra，由 Zebra 修改内核路由。所有协议共用同一次
 构建的 Zebra、vtysh 和 libfrr，不为每个协议单独维护一套 FRR。
 
 - 协议逻辑的维护源在 `protocols/<name>/src/`，单元测试在 `protocols/<name>/tests/`。
