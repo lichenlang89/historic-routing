@@ -1,8 +1,10 @@
-# 忠实度矩阵（RFC 904 / EGP）
+# 忠实度矩阵（EGP / IGRP）
 
-本文是账本：**我们到底实现了 RFC 904 的哪一部分、哪些是实验性简化、哪些根本没做**。
+本文是账本：**我们到底实现了规范的哪一部分、哪些是实验性简化、哪些根本没做**。
 EGP 在 IETF 的状态是 **Historic**；这里的实现是实验性的 **stub gateway**，
 **不是** RFC 904 意义上的 core gateway，也不是生产可用的路由协议。
+IGRP 没有 IETF RFC，规格以 Hedrick 的 *An Introduction to IGRP* 为主（见 §8）；
+同样是实验实现，不是生产可用的路由协议。
 
 新增历史协议前，必须先在本文登记它占用的**不可再生资源**（路由类型编号、显示码、vtysh 位）。
 
@@ -216,17 +218,148 @@ finally 恢复原 daemon 并确认双向路由恢复。显式撤路断言在两�
 
 | 资源 | EGP 占用 | 下一个可用的值 | 说明 |
 | --- | --- | --- | --- |
-| 路由类型编号 | **32**（`ZEBRA_ROUTE_ALL`=33、`MAX`=34） | 33（`ALL`/`MAX` 随之后移） | 编号由 `lib/route_types.txt` 的**插入位置**决定；只能追加在已发布协议之后 |
+| 路由类型编号 | **32**（IGRP 占 **33** 后 `ZEBRA_ROUTE_ALL`=34、`MAX`=35） | 34（`ALL`/`MAX` 随之后移） | 编号由 `lib/route_types.txt` 的**插入位置**决定；只能追加在已发布协议之后 |
 | 路由类型名字串 | `egp` | 自定，需唯一 | `show ip route <name>` / `proto_redistnum` 用它 |
-| 显示码 | `G` | 任意未被基线占用的字母 | `show ip route` 里的单字母 |
-| 管理距离 | 140 | 141、142…（建议按协议递增） | zebra 选路优先级 |
-| vtysh 位 | `0x400000` | `0x800000` | 保留区间 `0x400000`..`0x3FFFFFF`；上游每加 daemon 都可能抢用 |
-| CLI 节点 | `EGP_NODE` | 任意唯一名 | `lib/command.h`，插在 `NODE_TYPE_MAX` 之前 |
-| daemon 名 | `egpd` | 任意唯一名 | 也是源码目录与可执行文件名 |
+| 显示码 | `G`（IGRP 用 `J`；`I` 已被 FRR 基线的 IS-IS 占用） | 任意未被基线占用的字母 | `show ip route` 里的单字母 |
+| 管理距离 | 140（IGRP 用 141） | 142…（建议按协议递增） | zebra 选路优先级 |
+| vtysh 位 | `0x400000`（IGRP 用 `0x800000`） | `0x1000000` | 保留区间 `0x400000`..`0x3FFFFFF`；上游每加 daemon 都可能抢用 |
+| CLI 节点 | `EGP_NODE`（IGRP 用 `IGRP_NODE`） | 任意唯一名 | `lib/command.h`，插在 `NODE_TYPE_MAX` 之前 |
+| daemon 名 | `egpd`（IGRP 用 `igrpd`） | 任意唯一名 | 也是源码目录与可执行文件名 |
 
 ## 7. 后续协议
 
 | 协议 | 状态 | 备注 |
 | --- | --- | --- |
+| IGRP（Hedrick，无 RFC） | 实验实现（main 未发布），见 §8 | 资源占用已在 §8 登记；验证边界见 §8，未与 Cisco IOS 互通、打包未包含 igrpd |
 | GGP（RFC 823） | 规划中，无代码 | 加入前必须在此登记新的路由类型编号/显示码/vtysh 位 |
 | HELLO（RFC 891） | 规划中，无代码 | 同上 |
+
+## 8. IGRP
+
+> 本节随 IGRP 实现加入（main 未发布）。验证状态见本节末表：
+> 本地只实跑了编解码/决策单元测试、补丁顺序应用与资源登记校验；
+> 完整 FRR 构建、Wireshark 回归与 lab 双节点实验**尚未实跑**，
+> 不应把本节条目读作「已在真实 FRR/lab 中通过」。
+
+### 规格来源
+
+IGRP 是 Cisco 私有协议，**没有 IETF RFC**。本实现以 Charles Hedrick
+*An Introduction to IGRP*（Rutgers，1991 年版，Cisco 官方转载，
+<https://www.cisco.com/c/en/us/support/docs/ip/interior-gateway-routing-protocol-igrp/26825-5.html>）
+为主要规格，并逐项对照该文核对：IP 协议号 9；12 字节头
+（version/opcode 各 4 位、edition、AS、interior/system/exterior
+计数、校验和，校验和为 IP 校验和且不含伪头）；version=1、
+opcode 1=update / 2=request，request 只有头、其余字段为零；
+edition 随路由表变化递增、接收端忽略（与 Hedrick 所述 Cisco
+实现一致）；14 字节向量（3 字节网络、3 字节延迟（10µs 单位）、
+3 字节带宽、2 字节 MTU、reliability、load（均以 255 为满量程）、
+hop count），interior 后 3 字节 / system 与 exterior 前 3 字节，
+`delay=0xFFFFFF`（24 位全 1）表示不可达；一条 update 最多
+104 条目（连 IP 头装进 1500 字节）；广播 update；定时器默认
+update 90s、invalid 为 3 倍 update（270s）、holddown 为
+3 倍 update 加 10s（280s）、flush 为 7 倍 update（630s）；
+复合度量
+`[K1*BW + K2*BW/(256-load) + K3*delay] * [K5/(reliability+K4)]`
+（K5=0 时不乘可靠性项，默认 K1=K3=1、其余为 0，BW 为缩放倒数
+`10^7/kbps`）；接收端按 Hedrick 图 8 叠加接口参数（delay 相加、
+带宽编码取大、reliability 取小、load 取大、MTU 取小）；
+variance 自 Cisco 8.2 起固定为 1，本实现亦然。线格式细节另与
+Wireshark/tcpdump 的既有 IGRP 解码器交叉核对。与 EGP 不同，
+这里没有可引用的 RFC 章节；凡与 Hedrick 不一致或其未规定而
+本实现自选的行为，都在下文「实验性简化」中逐项标明。
+
+### 资源占用
+
+登记处是 `protocols/igrp/PROTOCOL.meta`（机器可读，
+`scripts/check-allocations.sh` 校验）；下表已与登记处逐项核对一致。
+
+| 资源 | IGRP 占用 | 说明 |
+| --- | --- | --- |
+| 路由类型编号 | **33**（`ZEBRA_ROUTE_IGRP`；`ALL`/`MAX` 随之后移为 34/35） | 追加在 EGP（32）之后 |
+| 路由类型名字串 | `igrp` | `show ip route igrp` / `proto_redistnum` 用它 |
+| 显示码 | **`J`** | Cisco 原生 IGRP 用 `I`，但 FRR 基线里 `I` 已被 IS-IS 占用，故改用 `J` |
+| 管理距离 | **141** | Cisco 原生 IGRP 是 100；本项目按登记顺序递增（EGP 140、IGRP 141），不与基线协议默认距离冲突 |
+| vtysh 位 | `0x800000` | EGP 的下一位；下一个可用 `0x1000000` |
+| CLI 节点 | `IGRP_NODE` | 插在 `NODE_TYPE_MAX` 之前 |
+| daemon 名 | `igrpd` | 也是源码目录与可执行文件名 |
+| IP 协议号 | 9 | IGRP 的既定协议号（IGP），非本项目分配 |
+
+### 已支持（验证边界见本节末表）
+
+- 配置面：`igrp local-as N`、`igrp timers <update> <invalid> <holddown> <flush>`
+  （默认 90/270/280/630）、`igrp metric weights K1 K2 K3 K4 K5`
+  （默认 `1 0 1 0 0`）、`igrp network A.B.C.D`（按有类主网络启用接口）、
+  `igrp interface NAME bandwidth KBPS` / `delay TENS`（延迟单位 10µs）。
+- 查询面：`show ip igrp neighbors [detail] [json]`、
+  `show ip igrp routes [json]`，以及 zebra 的 `show ip route igrp`
+  与文本显示码 `J`、距离 141。
+- 报文面：广播 update（opcode 1）与 request（opcode 2）、edition、
+  interior/system/exterior 三段分类与地址重构、校验和、
+  `delay=0xFFFFFF` 毒性通告与撤路。
+- 路由面：复合度量（默认 `10^7/最小带宽(kbps) + 累计延迟(10µs)`，
+  K 权重可调）、invalid/holddown/flush 老化、ZAPI 下发
+  （类型 33、显示码 `J`、距离 141）由 zebra 装内核。
+- 工具面：Wireshark Lua 解析器 `wireshark/igrp_dissector.lua`
+  （`igrp_custom`，注册 IP 协议号 9，含三段分类、地址重构、
+  不可达标注、带宽 kbps 换算与校验和校验）及
+  `wireshark/test_dissector.py` 的 IGRP 离线夹具；
+  双路由器容器实验 `lab/igrp/`（独立容器名/网段/镜像，
+  interior 与 system 分类拓扑、ping 数据面、撤 network 撤路）。
+
+### 实验性简化与对 Hedrick 的偏差（有意为之，改动需单独提交）
+
+- **有类 IPv4**：无 CIDR/超网/VLSM 任意掩码；interior 子网按接收
+  接口掩码理解，同一主网络内应使用一致掩码。跨主网络通告时自动
+  汇总为 system 主网络。
+- **variance 固定为 1**：只装最优路由，不做不等价负载均衡；
+  度量相同时按跳数、下一跳地址、接口号确定性 tiebreak
+  （Hedrick 允许保留多条等价路径，本实现只装一条）。
+- **holddown 简化**：Hedrick 原规则是 holddown 期内一律不接受
+  新路径；本实现拒绝更差度量的新信息，但同邻居刷新（原路径
+  恢复）与不差于旧最优度量的信息可接受并结束 holddown。
+  Hedrick 的 1.1 倍度量毒化规则（route poisoning）**未实现**，
+  以免改接口参数触发 holddown；陌生毒性通告不制造 holddown。
+- **split horizon 用毒性逆转**：Hedrick 图 7 步骤 E 是省略指向
+  出口接口的路由；本实现改为以 `delay=0xFFFFFF` 毒性通告
+  （poisoned reverse），request 单播应答只毒请求者本人的路径。
+- **exterior 只保留标记**：接收 exterior 段路由并继续以 exterior
+  通告，但不做 Hedrick 所述 candidate-default 选择（不按最小
+  度量选默认路由），也没有把本地网络声明为 exterior 的配置面。
+- **reliability/load 不测量**：Hedrick 要求按接口实测；本实现
+  本地固定通告 reliability=255、load=1，转发时按图 8 与收到值
+  取小/取大。MTU 通告封顶 1500，不读接口实际 MTU。
+- **空 update 也发送**：Hedrick 图 7 步骤 J 是无条目不发；
+  本实现空表时也发空 update 表明存活。
+- **本项目选择**：周期 update 带 -15%..0 抖动、triggered update
+  200ms 合并并按接口令牌桶限速（突发 4、之后 1/s，桶空延后
+  重试）、接收与 request 应答限速、最大跳数 100、严格整包
+  解码拒绝（畸形包不部分修改状态）。Hedrick 未规定这些。
+- 只支持默认 VRF；无认证、无 route-map、无重分发配置面，
+  通告范围由 `igrp network` 启用的接口决定。
+
+### 未实现
+
+- 与 Cisco IOS 的互通验证（无真实设备对测），不宣称兼容；
+  与 EIGRP 不兼容。
+- IPv6、VRF 感知、认证、variance/不等价负载均衡、
+  `maximum-paths` 类配置、candidate-default 选择、
+  1.1 倍度量毒化、reliability/load 实测、多 AS 并行实例
+  （Hedrick 所述 Cisco 可多 AS，本实现单 AS）。
+- **打包/系统服务集成未随本轮交付**：RPM/DEB 子包、systemd
+  unit、SELinux profile 仍只有 EGP，安装包不包含 `igrpd`；
+  需后续单独提交。
+
+### 验证状态（2026-12-18 本地实跑，分支 `muse/igrp`）
+
+| 项目 | 状态 |
+| --- | --- |
+| 报文编解码/决策单元测试 | `./scripts/test-igrp.sh` 通过：补丁与源码哈希 OK、资源登记校验通过（2 协议 0 冲突）、ASan/UBSan 单测 `IGRP codec: 203 tests passed`（含手工金样本校验和 `0xe6f4`、畸形整包拒绝、度量/老化/holddown/毒性逆转/限速） |
+| EGP 回归 | `./scripts/test-egp.sh` 通过（EGP codec 单测通过，含新增 IGRP 补丁哈希校验） |
+| 资源登记与基线比对 | `./scripts/check-allocations.sh --frr build/frr-src` 通过：与基线 `27f287be` 比对，显示码/路由类型/vtysh 位未被上游占用 |
+| 补丁顺序应用 | 在干净基线 worktree 上 EGP 0001–0004 + IGRP 0001–0004 共 8 个补丁 `git apply` 全部成功；`route_types.txt` 中 EGP/IGRP/ALL 顺序为 32/33/34 |
+| 静态检查 | 改动脚本 `bash -n`、改动 Python `py_compile`、workflow YAML 解析、`git diff --check` 均通过 |
+| 完整 FRR 双协议构建 | **未实跑**：本机缺 autoconf/automake/libtool/bison/flex 及 libyang/json-c（环境限制，非已证代码失败）；`igrpd.c` 仅做过 stub 头文件语法/类型自查，FRR API 名称对照 `egpd.c`，需 CI/具备工具链环境实跑确认 |
+| clang-format | **未实跑**：本机无此工具，代码按仓库 tabs 风格手写 |
+| Wireshark IGRP 解析器离线回归 | 夹具已加入 `test_dissector.py`（IGRP 12 例，EGP 51 例保留）；本机无 tshark/lua，未实跑，待 CI 实跑（需确认 Lua 能覆盖内置 IGRP 解析器） |
+| lab/igrp 双路由器实验 | 脚本已做 `bash -n` / `py_compile` 静态检查；本机无 podman/docker，未实跑，待具备 rootful Podman 与匹配安装前缀的环境验证（广播 raw socket 收发亦待此确认） |
+| 与 Cisco IOS 互通 | 未验证（无设备），不宣称兼容 |

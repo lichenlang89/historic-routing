@@ -368,11 +368,14 @@ if [ "$SKIP_DIST" = 0 ]; then
 			# 于是"包里有文件"也被报成缺少（S4 实测踩到）。先把清单落文件。
 			DIST_LIST="$HR_BUILD_ROOT/logs/make-dist-contents.txt"
 			tar tzf "$TARBALL" > "$DIST_LIST" || die "无法读取 $TARBALL 的清单"
-			for f in egpd/egpd.c egpd/subdir.am egpd/test_packet.c egpd/README.md egpd/lab.sh egpd/test_lab.py; do
-				grep -q "/$f$" "$DIST_LIST" || { warn "  dist 里缺少 $f"; dist_ok=0; }
+			for _p in $PROTOS; do
+				hr_proto_load "$_p"
+				for f in "$P_DAEMON/$P_DAEMON.c" "$P_DAEMON/subdir.am" "$P_DAEMON/test_packet.c" "$P_DAEMON/README.md" "$P_DAEMON/lab.sh" "$P_DAEMON/test_lab.py"; do
+					grep -q "/$f$" "$DIST_LIST" || { warn "  dist 里缺少 $f"; dist_ok=0; }
+				done
 			done
-			[ "$dist_ok" = 1 ] || die "make dist 生成的包缺少 egpd 文件"
-			DIST_RESULT="ok: $(basename "$TARBALL") ($(du -h "$TARBALL" | cut -f1)), egpd/ 全部文件在内"
+			[ "$dist_ok" = 1 ] || die "make dist 生成的包缺少协议 daemon 文件"
+			DIST_RESULT="ok: $(basename "$TARBALL") ($(du -h "$TARBALL" | cut -f1)), 所选协议 daemon 文件全部在内"
 			log "  $DIST_RESULT"
 		else
 			die "make dist 成功但没有找到 tarball"

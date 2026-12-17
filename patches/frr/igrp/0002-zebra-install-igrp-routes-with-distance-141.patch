@@ -1,0 +1,43 @@
+From 49eaf745cde039950ae3d62fcca2ea521b7d1818 Mon Sep 17 00:00:00 2001
+From: lichenlang <lichenlang@catalystovo.com>
+Date: Thu, 17 Dec 2026 16:04:48 +0000
+Subject: [PATCH 2/4] zebra: install igrp routes with distance 141
+
+Historic protocols take distances from 140 upward in registration
+order (EGP 140, IGRP 141); Cisco's native IGRP administrative
+distance was 100, documented as a deliberate deviation in
+FIDELITY.md of historic-routing.
+---
+ zebra/rt_netlink.c | 3 +++
+ zebra/zebra_rib.c  | 1 +
+ 2 files changed, 4 insertions(+)
+
+diff --git a/zebra/rt_netlink.c b/zebra/rt_netlink.c
+index 7bf1466..3e9404c 100644
+--- a/zebra/rt_netlink.c
++++ b/zebra/rt_netlink.c
+@@ -247,6 +247,9 @@ int zebra2proto(int proto)
+ 	case ZEBRA_ROUTE_EGP:
+ 		proto = RTPROT_ZEBRA;
+ 		break;
++	case ZEBRA_ROUTE_IGRP:
++		proto = RTPROT_ZEBRA;
++		break;
+ 	case ZEBRA_ROUTE_BABEL:
+ 		proto = RTPROT_BABEL;
+ 		break;
+diff --git a/zebra/zebra_rib.c b/zebra/zebra_rib.c
+index cf7f51b..d9ec54a 100644
+--- a/zebra/zebra_rib.c
++++ b/zebra/zebra_rib.c
+@@ -167,6 +167,7 @@ static const struct {
+ 	[ZEBRA_ROUTE_BABEL] = {ZEBRA_ROUTE_BABEL, ZEBRA_BABEL_DISTANCE_DEFAULT,
+ 			       META_QUEUE_NOTBGP},
+ 	[ZEBRA_ROUTE_EGP] = {ZEBRA_ROUTE_EGP, 140, META_QUEUE_NOTBGP},
++	[ZEBRA_ROUTE_IGRP] = {ZEBRA_ROUTE_IGRP, 141, META_QUEUE_NOTBGP},
+ 	[ZEBRA_ROUTE_SHARP] = {ZEBRA_ROUTE_SHARP, ZEBRA_SHARP_DISTANCE_DEFAULT,
+ 			       META_QUEUE_OTHER},
+ 	[ZEBRA_ROUTE_PBR] = {ZEBRA_ROUTE_PBR, ZEBRA_PBR_DISTANCE_DEFAULT,
+-- 
+2.43.0
+

@@ -115,3 +115,23 @@ cd lab/egp
    但尚未在"全新机器"上验证（见 `docs/HISTORY.md` 的 S5 记录）。
 3. 实验网段与 stub 网段都是文档化值；同时开两套实验时记得改
    `LAB_NET/LAB_SUBNET/LAB_NAME_PREFIX/LAB_IP1/LAB_IP2`（已实测可行）。
+
+## lab/igrp — IGRP 双路由器实验
+
+IGRP 实验在 [lab/igrp/](igrp/)，手册见 [lab/igrp/README.md](igrp/README.md)。
+结构与本页的 EGP 实验相同（`Containerfile` / `lab.env.example` / `lab.sh` /
+`test_lab.py`，`build` / `up` / `status` / `vty` / `test` / `down` 子命令），
+但资源完全独立，可与 EGP 实验并行：
+
+| | EGP 实验 | IGRP 实验 |
+| --- | --- | --- |
+| 容器 | `egp-lab-r1` / `r2` | `igrp-lab-r1` / `r2` |
+| 网络 / 网段 | `egp-lab-net` / `198.18.123.0/24` | `igrp-lab-net` / `10.99.0.0/24` |
+| 镜像 | `localhost/historic-routing-lab:egp` | `localhost/historic-routing-lab:igrp` |
+| 守护进程 / 协议号 | `egpd` / 8 | `igrpd` / 9 |
+| AS | 两端不同（65001 / 65002） | 两端相同（100） |
+| 显示码 / 距离 | `G` / 140 | `J` / 141 |
+
+IGRP 拓扑额外带 interior stub（与互联段同属主网络 `10.0.0.0/8` 的子网），
+用来验证 interior/system 有类分类；细节与 10 项集成测试见其 README。
+两套实验共用同一安装前缀时，各自的 `down` 只删自己的容器与网络。

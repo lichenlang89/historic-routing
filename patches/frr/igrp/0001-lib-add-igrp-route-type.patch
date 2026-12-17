@@ -1,0 +1,76 @@
+From 5782a6ccd54f289e57499386d14fd181ac9011e6 Mon Sep 17 00:00:00 2001
+From: lichenlang <lichenlang@catalystovo.com>
+Date: Thu, 17 Dec 2026 16:04:48 +0000
+Subject: [PATCH 1/4] lib: add igrp route type
+
+Route type 33, appended after EGP (32) so published EGP numbering is
+stable. Display char is 'J': Cisco used 'I' for IGRP, but FRR already
+assigns 'I' to IS-IS. The proto_redistnum name mapping is included so
+`show ip route igrp` and `redistribute igrp` work in the default build,
+matching the EGP arrangement.
+---
+ lib/command.h       | 1 +
+ lib/log.c           | 2 ++
+ lib/route_types.txt | 2 ++
+ lib/subdir.am       | 3 +++
+ 4 files changed, 8 insertions(+)
+
+diff --git a/lib/command.h b/lib/command.h
+index 7524dc0..1897f59 100644
+--- a/lib/command.h
++++ b/lib/command.h
+@@ -185,6 +185,7 @@ enum node_type {
+ 	PIM_NODE,		 /* PIM protocol mode */
+ 	PIM6_NODE,		 /* PIM protocol for IPv6 mode */
+ 	EGP_NODE, /* EGP configuration writer. */
++	IGRP_NODE, /* IGRP configuration writer. */
+ 	NODE_TYPE_MAX, /* maximum */
+ };
+ /* clang-format on */
+diff --git a/lib/log.c b/lib/log.c
+index 4971381..682b059 100644
+--- a/lib/log.c
++++ b/lib/log.c
+@@ -562,6 +562,8 @@ uint8_t proto_redistnum(int afi, const char *s)
+ 			return ZEBRA_ROUTE_RIP;
+ 		else if (strmatch(s, "egp"))
+ 			return ZEBRA_ROUTE_EGP;
++		else if (strmatch(s, "igrp"))
++			return ZEBRA_ROUTE_IGRP;
+ 		else if (strmatch(s, "eigrp"))
+ 			return ZEBRA_ROUTE_EIGRP;
+ 		else if (strmatch(s, "ospf"))
+diff --git a/lib/route_types.txt b/lib/route_types.txt
+index a02ec14..4394ced 100644
+--- a/lib/route_types.txt
++++ b/lib/route_types.txt
+@@ -89,6 +89,7 @@ ZEBRA_ROUTE_NHG,        zebra,     none,   '-', 0, 0, 0,     "Nexthop Group", no
+ ZEBRA_ROUTE_SRTE,       srte,      none,   '-', 0, 0, 0,     "SR-TE",         none
+ ZEBRA_ROUTE_TABLE_DIRECT,      table-direct,     zebra,  't', 1, 1, 0,     "Table-Direct",         zebra
+ ZEBRA_ROUTE_EGP,        egp,       egpd,   'G', 1, 0, 1,     "EGP",           egpd
++ZEBRA_ROUTE_IGRP,       igrp,      igrpd,  'J', 1, 0, 1,     "IGRP",          igrpd
+ ZEBRA_ROUTE_ALL,        any,       none,   '-', 0, 0, 0,     "-",             none
+ 
+ 
+@@ -123,3 +124,4 @@ ZEBRA_ROUTE_NHG, "Zebra Nexthop Groups (NHG)"
+ ZEBRA_ROUTE_TABLE_DIRECT,  "Non-main Kernel Routing Table - Direct"
+ 
+ ZEBRA_ROUTE_EGP, "Exterior Gateway Protocol (EGP)"
++ZEBRA_ROUTE_IGRP, "Interior Gateway Routing Protocol (IGRP)"
+diff --git a/lib/subdir.am b/lib/subdir.am
+index cbfebe4..5eb3739 100644
+--- a/lib/subdir.am
++++ b/lib/subdir.am
+@@ -592,6 +592,9 @@ rt_enabled =
+ if EGPD
+ rt_enabled += --enabled egpd
+ endif
++if IGRPD
++rt_enabled += --enabled igrpd
++endif
+ 
+ if BABELD
+ rt_enabled += --enabled babeld
+-- 
+2.43.0
+

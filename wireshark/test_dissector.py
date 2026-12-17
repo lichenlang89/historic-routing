@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-2.0-or-later
-"""Generate RFC wire fixtures and assert actual TShark Lua field output."""
+"""Generate EGP/IGRP wire fixtures and assert actual TShark Lua field output."""
 import argparse
 import csv
 import io
@@ -26,9 +26,9 @@ def packet(kind, code=0, status=1, body=b''):
     return data[:4] + struct.pack('!H', checksum(data)) + data[6:]
 
 
-def frame(data):
-    ip = struct.pack('!BBHHHBBH4s4s', 0x45, 0, 20+len(data), 1, 0, 64, 8, 0,
-                     bytes([192, 0, 2, 1]), bytes([192, 0, 2, 2]))
+def frame(data, proto=8, src=(192, 0, 2, 1), dst=(192, 0, 2, 2)):
+    ip = struct.pack('!BBHHHBBH4s4s', 0x45, 0, 20+len(data), 1, 0, 64, proto, 0,
+                     bytes(src), bytes(dst))
     ip = ip[:10] + struct.pack('!H', checksum(ip)) + ip[12:]
     return bytes.fromhex('0200000000020200000000010800') + ip + data
 
@@ -36,7 +36,10 @@ def frame(data):
 def fixtures():
     cases = []
     def add(label, data, expected, trim=0):
-        cases.append((label, data, expected, trim))
+        cases.append({'label': label, 'data': data, 'trim': trim, 'proto': 8,
+                      'src': (192, 0, 2, 1), 'dst': (192, 0, 2, 2),
+                      'expected': {('expert' if k == 'expert' else 'egp_custom.'+k): v
+                                   for k, v in expected.items()}})
     for code, status in [(0, 1), (1, 2), (2, 4), (3, 5), (4, 7)]:
         body = struct.pack('!HH', 30, 120) if code <= 1 else b''
         expected = {'mode': str(status), 'cause': ''} if code <= 1 else {'cause': str(status), 'mode': ''}
@@ -84,10 +87,94 @@ def fixtures():
     return cases
 
 
+def igrp_packet(opcode=1, edition=3, asn=100, interior=(), system=(), exterior=(),
+                version=1, body=None):
+    """Hedrick wire format: version/opcode nibbles, edition, AS, three
+    16-bit route counts, checksum; then 14-byte vectors per section."""
+    if body is None:
+        body = b''.join(list(interior) + list(system) + list(exterior))
+    data = struct.pack('!BBHHHHH', (version << 4) | opcode, edition, asn,
+                       len(interior), len(system), len(exterior), 0) + body
+    return data[:10] + struct.pack('!H', checksum(data)) + data[12:]
+
+
+def igrp_vector(number, delay=100, bandwidth=1000, mtu=1500, reliability=255,
+                load=1, hop_count=1):
+    # number: the 3 significant octets; delay in tens of microseconds
+    # (0xFFFFFF = unreachable); bandwidth is the scaled inverse 10^7/kbps,
+    # so 1000 on the wire means 10000 kbps.
+    return (bytes(number) + delay.to_bytes(3, 'big') +
+            bandwidth.to_bytes(3, 'big') + struct.pack('!HBBB', mtu, reliability,
+                                                       load, hop_count))
+
+
+def fixtures_igrp():
+    cases = []
+    def add(label, data, expected, trim=0, src=(10, 99, 0, 1)):
+        cases.append({'label': label, 'data': data, 'trim': trim, 'proto': 9,
+                      'src': src, 'dst': (10, 99, 0, 255),
+                      'expected': {('expert' if k == 'expert' else 'igrp_custom.'+k): v
+                                   for k, v in expected.items()}})
+    # Interior carries the last 3 octets (first from the source address
+    # 10.99.0.1); system/exterior carry the first 3 and pad with zero.
+    add('update interior/system/exterior', igrp_packet(
+        interior=[igrp_vector((1, 0, 0))],
+        system=[igrp_vector((172, 16, 0))],
+        exterior=[igrp_vector((192, 0, 2), delay=200, bandwidth=100,
+                              reliability=128, load=64, hop_count=2)]),
+        {'version': '1', 'opcode': '1', 'edition': '3', 'asn': '100',
+         'ninterior': '1', 'nsystem': '1', 'nexterior': '1',
+         'checksum_valid': 'True', 'route_type': 'interior,system,exterior',
+         'network': '010000,ac1000,c00002',
+         'network_address': '10.1.0.0,172.16.0.0,192.0.2.0',
+         'delay': '100,100,200', 'delay_us': '1000,1000,2000',
+         'unreachable': 'False,False,False',
+         'bandwidth': '1000,1000,100', 'bandwidth_kbps': '10000,10000,100000',
+         'mtu': '1500,1500,1500', 'reliability': '255,255,128',
+         'load': '1,1,64', 'hop_count': '1,1,2', 'warning': '', 'trailing': ''})
+    add('interior first octet from source', igrp_packet(
+        interior=[igrp_vector((30, 1, 0)), igrp_vector((30, 2, 0))]),
+        {'network_address': '172.30.1.0,172.30.2.0', 'ninterior': '2',
+         'warning': ''}, src=(172, 20, 0, 1))
+    add('request is a bare header', igrp_packet(opcode=2, edition=0),
+        {'opcode': '2', 'ninterior': '0', 'nsystem': '0', 'nexterior': '0',
+         'network': '', 'checksum_valid': 'True', 'warning': '', 'trailing': ''})
+    add('unreachable poison vector', igrp_packet(
+        system=[igrp_vector((172, 16, 0), delay=0xffffff)]),
+        {'delay': '16777215', 'unreachable': 'True', 'delay_us': '',
+         'network_address': '172.16.0.0', 'warning': ''})
+    add('zero bandwidth field', igrp_packet(
+        system=[igrp_vector((172, 16, 0), bandwidth=0)]),
+        {'bandwidth': '0', 'bandwidth_kbps': '',
+         'warning': 'contains:Bandwidth field is zero'})
+    bad = bytearray(igrp_packet(system=[igrp_vector((172, 16, 0))]))
+    bad[-1] ^= 1
+    add('bad checksum', bytes(bad),
+        {'checksum_valid': 'False', 'expert': 'contains:Bad IGRP checksum'})
+    add('snaplen truncation', igrp_packet(system=[igrp_vector((172, 16, 0))]),
+        {'checksum_valid': '', 'warning': 'contains:Capture truncated'}, trim=1)
+    add('truncated header', igrp_packet()[:5],
+        {'warning': 'contains:Truncated: IGRP requires at least 12 bytes'})
+    # Header promises one interior vector but only 7 of its 14 bytes follow.
+    add('truncated vector', igrp_packet(interior=[igrp_vector((1, 0, 0))])[:19],
+        {'warning': 'contains:Truncated Interior route 1'})
+    add('trailing bytes', igrp_packet() + b'\x00\x00',
+        {'trailing': '0000', 'warning': ''})
+    add('unknown opcode', igrp_packet(opcode=3),
+        {'opcode': '3', 'warning': 'contains:Unknown IGRP opcode'})
+    add('unsupported version', igrp_packet(version=2),
+        {'version': '2', 'warning': 'contains:Unsupported IGRP version'})
+    return cases
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument('--tshark', default=os.environ.get('TSHARK', 'tshark'))
-    ap.add_argument('--dissector', type=Path, default=Path(__file__).with_name('egp_dissector.lua'))
+    ap.add_argument('--dissector', type=Path, default=Path(__file__).with_name('egp_dissector.lua'),
+                    help='EGP Lua dissector')
+    ap.add_argument('--igrp-dissector', type=Path,
+                    default=Path(__file__).with_name('igrp_dissector.lua'),
+                    help='IGRP Lua dissector')
     args = ap.parse_args()
     tshark = shutil.which(args.tshark)
     if not tshark:
@@ -97,10 +184,20 @@ def main():
     if not match or int(match[1]) < 4:
         ap.error('Wireshark/TShark 4.0 or later is required')
     print(version, flush=True)
-    cases = fixtures()
-    fields = ['type', 'mode', 'cause', 'state', 'unsolicited', 'source_network',
-              'internal_gateways', 'external_gateways', 'gateway_host', 'distance',
-              'network', 'bad_header', 'trailing', 'warning', 'checksum_valid', 'error_reason']
+    egp_cases = fixtures()
+    igrp_cases = fixtures_igrp()
+    cases = egp_cases + igrp_cases
+    fields = ['egp_custom.'+name for name in
+              ('type', 'mode', 'cause', 'state', 'unsolicited', 'source_network',
+               'internal_gateways', 'external_gateways', 'gateway_host', 'distance',
+               'network', 'bad_header', 'trailing', 'warning', 'checksum_valid',
+               'error_reason')]
+    fields += ['igrp_custom.'+name for name in
+               ('version', 'opcode', 'edition', 'asn', 'ninterior', 'nsystem',
+                'nexterior', 'checksum_valid', 'route_type', 'network',
+                'network_address', 'delay', 'delay_us', 'unreachable',
+                'bandwidth', 'bandwidth_kbps', 'mtu', 'reliability', 'load',
+                'hop_count', 'trailing', 'warning')]
     with tempfile.TemporaryDirectory(prefix='hr-wireshark-') as tmp:
         root = Path(tmp)
         config, plugins = root/'config', root/'plugins'
@@ -111,14 +208,17 @@ def main():
         capture = root/'fixtures.pcap'
         with capture.open('wb') as out:
             out.write(struct.pack('<IHHIIII', 0xa1b2c3d4, 2, 4, 0, 0, 65535, 1))
-            for i, (_, data, _, trim) in enumerate(cases, 1):
-                data = frame(data)
+            for i, case in enumerate(cases, 1):
+                trim = case['trim']
+                data = frame(case['data'], proto=case['proto'],
+                             src=case['src'], dst=case['dst'])
                 out.write(struct.pack('<IIII', i, 0, len(data)-trim, len(data)))
                 out.write(data[:-trim] if trim else data)
         cmd = [tshark, '-n', '-X', 'lua_script:'+str(args.dissector.resolve()),
+               '-X', 'lua_script:'+str(args.igrp_dissector.resolve()),
                '-r', str(capture), '-T', 'fields', '-E', 'occurrence=a', '-E', 'aggregator=,']
         for name in fields:
-            cmd += ['-e', 'egp_custom.'+name]
+            cmd += ['-e', name]
         cmd += ['-e', '_ws.expert.message']
         result = subprocess.run(cmd, env=env, capture_output=True, encoding='utf8', errors='replace')
         if result.returncode or re.search(r'Lua(?: Error|:)', result.stderr+result.stdout):
@@ -126,14 +226,16 @@ def main():
         rows = list(csv.reader(io.StringIO(result.stdout), delimiter='\t'))
         if len(rows) != len(cases):
             raise AssertionError('wrong frame count: %d != %d' % (len(rows), len(cases)))
-        for (label, _, expected, _), row in zip(cases, rows):
+        for case, row in zip(cases, rows):
+            label, expected = case['label'], case['expected']
             actual = dict(zip(fields + ['expert'], row))
             for name, value in expected.items():
                 got = actual.get(name, '')
                 ok = value.removeprefix('contains:') in got if value.startswith('contains:') else got == value
                 if not ok:
                     raise AssertionError('%s: %s expected %r, got %r' % (label, name, value, got))
-    print('Wireshark EGP: %d wire fixtures passed; no Lua errors' % len(cases))
+    print('Wireshark EGP: %d wire fixtures passed; no Lua errors' % len(egp_cases))
+    print('Wireshark IGRP: %d wire fixtures passed; no Lua errors' % len(igrp_cases))
 
 
 if __name__ == '__main__':

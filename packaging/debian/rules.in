@@ -40,7 +40,7 @@ override_dh_auto_build:
 	# 其余加固参数（-fstack-protector-strong、-D_FORTIFY_SOURCE、relro）全部保留。
 	CFLAGS="$$(printf '%s' "$$CFLAGS" | sed -e 's/-ffile-prefix-map=[^ ]*//g')" \
 	CXXFLAGS="$$(printf '%s' "$$CXXFLAGS" | sed -e 's/-ffile-prefix-map=[^ ]*//g')" \
-	./scripts/build.sh \
+	bash ./scripts/build.sh \
 		--jobs $(shell nproc) \
 		--build-root $(BUILD_ROOT) \
 		--prefix $(PREFIX) \

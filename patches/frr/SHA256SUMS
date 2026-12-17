@@ -4,3 +4,7 @@ f0c693c4be9998de6ad85136b4c3b6ca59d18d428fb533c30c13145dd461b51e  patches/frr/eg
 d666e6a4221999ac2e08a29e1aa375268cc1c7d49c750eb4dd123fe835887fbc  patches/frr/egp/0002-zebra-install-egp-routes-with-distance-140.patch
 39dd24c225afcd843e53508d49fa46544ffe02360bd5a9df4e1d97fd444c031d  patches/frr/egp/0003-vtysh-add-egpd-client-and-node.patch
 c6646e3c67232bf9e0253085854868bb2283ccfe778ad226a620ade2fbd19583  patches/frr/egp/0004-build-enable-egpd-and-keep-existing-tests.patch
+bb344988638297a74be5d3bc575e83f3a91511bdea999ba14a05761c641bdda6  patches/frr/igrp/0001-lib-add-igrp-route-type.patch
+95995e79bb892bb28ee7872293fe2f0e55a608aec2329b32859946b8a5f0c429  patches/frr/igrp/0002-zebra-install-igrp-routes-with-distance-141.patch
+12818dc39ea551b5d3c5e2d2caaeec9776cf355b916db909c2f928cea95713f6  patches/frr/igrp/0003-vtysh-add-igrpd-client-and-node.patch
+7d304cbf96a8876315f89dbecc6357d79fb41cb00578e1a9fbfc7a35a6112294  patches/frr/igrp/0004-build-enable-igrpd-and-keep-existing-tests.patch

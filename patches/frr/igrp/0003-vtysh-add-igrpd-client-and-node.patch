@@ -1,0 +1,86 @@
+From 97865d18f7aa858421cc12033ba73cf71ba4a898 Mon Sep 17 00:00:00 2001
+From: lichenlang <lichenlang@catalystovo.com>
+Date: Thu, 17 Dec 2026 16:04:48 +0000
+Subject: [PATCH 3/4] vtysh: add igrpd client and node
+
+vtysh bit 0x800000 is the next free bit in the historic-protocol
+reserved range after EGP's 0x400000. frr-reload only registers the
+daemon name; IGRP has no adjacency teardown ordering requirement
+like EGP Cease, so no reload sequencing logic is added.
+---
+ tools/frr-reload.py | 1 +
+ vtysh/vtysh.c       | 9 +++++++++
+ vtysh/vtysh.h       | 4 +++-
+ 3 files changed, 13 insertions(+), 1 deletion(-)
+
+diff --git a/tools/frr-reload.py b/tools/frr-reload.py
+index 32c6cea..c850af5 100755
+--- a/tools/frr-reload.py
++++ b/tools/frr-reload.py
+@@ -3204,6 +3204,7 @@ if __name__ == "__main__":
+         "bfdd",
+         "eigrpd",
+         "egpd",
++        "igrpd",
+     ]:
+         msg = "Daemon %s is not a valid option for 'show running-config'" % args.daemon
+         print(msg)
+diff --git a/vtysh/vtysh.c b/vtysh/vtysh.c
+index eee7701..7161725 100644
+--- a/vtysh/vtysh.c
++++ b/vtysh/vtysh.c
+@@ -129,6 +129,7 @@ struct vtysh_client vtysh_client[] = {
+ 	{.name = "babeld", .flag = VTYSH_BABELD},
+ 	{.name = "sharpd", .flag = VTYSH_SHARPD},
+ 	{.name = "egpd", .flag = VTYSH_EGPD},
++	{.name = "igrpd", .flag = VTYSH_IGRPD},
+ 	{.name = "fabricd", .flag = VTYSH_FABRICD},
+ 	{.name = "pbrd", .flag = VTYSH_PBRD},
+ 	{.name = "staticd", .flag = VTYSH_STATICD},
+@@ -1180,6 +1181,13 @@ static struct cmd_node egp_node = {
+ 	.prompt = "%s(config-router)# ",
+ };
+ 
++static struct cmd_node igrp_node = {
++	.name = "igrp",
++	.node = IGRP_NODE,
++	.parent_node = CONFIG_NODE,
++	.prompt = "%s(config-router)# ",
++};
++
+ static struct cmd_node isis_node = {
+ 	.name = "isis",
+ 	.node = ISIS_NODE,
+@@ -5365,6 +5373,7 @@ void vtysh_init_vty(void)
+ 	install_node(&bgp_ls_node);
+ 	install_node(&rip_node);
+ 	install_node(&egp_node);
++	install_node(&igrp_node);
+ 	install_node(&ripng_node);
+ 	install_node(&ospf_node);
+ 	install_node(&ospf6_node);
+diff --git a/vtysh/vtysh.h b/vtysh/vtysh.h
+index eeff548..a69bdeb 100644
+--- a/vtysh/vtysh.h
++++ b/vtysh/vtysh.h
+@@ -36,6 +36,7 @@ extern struct event_loop *master;
+ #define VTYSH_PIM6D     0x100000
+ #define VTYSH_MGMTD 0x200000
+ #define VTYSH_EGPD 0x400000
++#define VTYSH_IGRPD 0x800000
+ 
+ #define VTYSH_RCV_BUF_MAX 16777216
+ 
+@@ -51,7 +52,8 @@ extern struct event_loop *master;
+ 		VTYSH_LDPD | VTYSH_BGPD | VTYSH_ISISD | VTYSH_PIMD |           \
+ 		VTYSH_PIM6D | VTYSH_NHRPD | VTYSH_EIGRPD | VTYSH_BABELD |      \
+ 		VTYSH_SHARPD | VTYSH_PBRD | VTYSH_STATICD | VTYSH_BFDD |       \
+-		VTYSH_FABRICD | VTYSH_VRRPD | VTYSH_PATHD | VTYSH_MGMTD | VTYSH_EGPD
++		VTYSH_FABRICD | VTYSH_VRRPD | VTYSH_PATHD | VTYSH_MGMTD | VTYSH_EGPD | \
++		VTYSH_IGRPD
+ #define VTYSH_ACL_CONFIG                                                       \
+ 	VTYSH_BABELD | VTYSH_BGPD | VTYSH_EIGRPD | VTYSH_ISISD |               \
+ 		VTYSH_FABRICD | VTYSH_LDPD | VTYSH_NHRPD | VTYSH_OSPF6D |      \
+-- 
+2.43.0
+

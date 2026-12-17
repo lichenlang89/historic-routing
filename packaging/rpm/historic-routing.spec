@@ -121,7 +121,7 @@ Never enables or starts the services.
 export RPM_ARCH=%{_arch}
 # 让 build.sh 的指纹记录真实源码提交（tarball 里没有 .git）
 export HR_SOURCE_COMMIT=%{hr_git}
-test -x scripts/build.sh || { echo "源码不完整：缺 scripts/build.sh" >&2; exit 1; }
+test -f scripts/build.sh || { echo "源码不完整：缺 scripts/build.sh" >&2; exit 1; }
 # 可选：源码传输来源覆盖（离线/镜像构建）。内容仍由固定提交 + 补丁 SHA256 校验。
 if [ -n "%{?hr_frr_repo}" ]; then
 	export HR_FRR_REPO="%{hr_frr_repo}"
@@ -146,7 +146,7 @@ LDFLAGS="$(_strip_lto "${LDFLAGS:-}")"
 export CFLAGS CXXFLAGS LDFLAGS
 # --prefix 用**最终安装路径**（libtool 会按它写 RUNPATH，运行期才能找到本前缀的 libfrr）；
 # --destdir 把文件暂存到构建目录，构建过程不写真实 /opt。
-./scripts/build.sh \
+bash ./scripts/build.sh \
 	--jobs %(nproc) \
 	--build-root %{_builddir}/hr-build \
 	--prefix %{hr_prefix} \
